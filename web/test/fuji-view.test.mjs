@@ -51,6 +51,7 @@ test('the Fuji view names the chain, the escrow and the RPC it really reads', ()
   assert.match($('#chain-path').textContent, /publicnode\.com/);
   assert.match($('#funds-note').textContent, /no real funds/i);
   assert.match($('#addrs').textContent, /Hook/, 'the reputation hook runs there, so the footer links it');
+  assert.equal($('#jobInput').placeholder, 'job id, e.g. 1', 'a job that exists there');
 });
 
 test('its limits say whose jobs these are and that nobody can ask for a ruling there yet', () => {

@@ -94,6 +94,7 @@ if (ABOUT.escrow) {
   set($('#escrow-name'), [el('span', { text: ABOUT.escrow })]);
   set($('#chain-path'), [el('span', { text: `(this view reads ${CFG.directRpc} straight from your browser, with no relay)` })]);
   set($('#relay-note'), []);
+  $('#jobInput').placeholder = `job id, e.g. ${CFG.knownJobs.at(-1)}`;
 }
 document.title = `Judge Protocol: verifiable verdicts for ERC-8183 agent escrow on ${CFG.label}`;
 set($('#net-tag'), [el('span', { text: `${CFG.label.toUpperCase()} · CHAIN ${CFG.chainId}` })]);
