@@ -64,7 +64,7 @@ function manifestFor(jobId, content, chainId = 97) {
 }
 function jobFor(jobId, m, over = {}) {
   return { id: BigInt(jobId), client: "0x" + "11".repeat(20), provider: "0x" + "22".repeat(20), evaluator: ROUTER, description: DESCRIPTION,
-    budget: 5000000n, expiredAt: 1800000000n, status: 2, hook: ROUTER, submittedAt: 1792000100n, deliverable: manifestHash(m), ...over };
+    budget: 5000000n, expiredAt: 4102444800n, status: 2, hook: ROUTER, submittedAt: 1792000100n, deliverable: manifestHash(m), ...over };
 }
 const bytesOf = (m) => new TextEncoder().encode(JSON.stringify(m));
 
@@ -85,6 +85,19 @@ test("a submitted job with a matching manifest is ruled on its content; the verd
   assert.equal(rf.status, "ruled");
   assert.equal(rf.verdict.pass, false);
   assert.equal(rf.verdict.score, 50);
+});
+
+test("no ruling is signed once the job's deadline is reached, or when a relay could not land before it", async () => {
+  const m = manifestFor(7, "the swap filled at the quoted price");
+  const at = (timestamp) => ruleOnBnbJob({ chainId: 97, jobId: 7, job: jobFor(7, m, { expiredAt: 1792000300n }), router: ROUTER, policy: POLICY,
+    boundPolicy: POLICY, manifestBytes: bytesOf(m), timestamp });
+  for (const late of [1792000270, 1792000300, 1792003900]) {
+    const r = await at(late);
+    assert.equal(r.status, "abstained", String(late));
+    assert.match(r.reason, /deadline/);
+    assert.equal(r.verdict, undefined, "nothing to sign");
+  }
+  assert.equal((await at(1792000269)).status, "ruled", "31 seconds are enough");
 });
 
 test("every broken link means no ruling, never a ruling on other content", async () => {

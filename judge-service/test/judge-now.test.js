@@ -392,6 +392,132 @@ test("the judge never sends a verdict the contract would refuse", async () => {
   assert.equal(ok.body.result, "judged", JSON.stringify(ok.body));
 });
 
+/* ------------------------- the settlement deadline ------------------------- */
+
+const inSeconds = (s) => BigInt(Math.floor(Date.now() / 1000) + s);
+
+/** The mock clients, with every signature counted and the chain's clock movable. */
+function watched(m) {
+  const seen = { signatures: 0, chainTime: null };
+  const { publicClient, signerAccount } = m.clients;
+  return { seen, clients: { ...m.clients,
+    publicClient: { ...publicClient, getBlock: async (q) => {
+      const b = await publicClient.getBlock(q);
+      return seen.chainTime === null ? b : { ...b, timestamp: seen.chainTime };
+    } },
+    signerAccount: { ...signerAccount, signTypedData: async (x) => { seen.signatures++; return signerAccount.signTypedData(x); } } } };
+}
+
+test("once a submitted job reaches its deadline the judge signs nothing: from then on the money is the client's to take back", async () => {
+  const m = mockChain({ jobs: [{ id: 5201, expiredAt: inSeconds(-1) }] });
+  const { seen, clients } = watched(m);
+  const r = await judgeNow({ jobId: "5201" }, { clients });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.result, "expired");
+  assert.equal(r.body.status, "Submitted", "the escrow still holds the money: nobody claimed the refund yet");
+  assert.match(r.body.reason, /claimRefund/);
+  assert.equal(seen.signatures, 0);
+  assert.equal(m.calls.writeContract.length, 0);
+  assert.equal(m.calls.getLogs.length, 0, "no log search for a job that cannot be ruled any more");
+});
+
+test("a verdict that might land after the deadline is not signed; one with time to spare is", async () => {
+  const m = mockChain({ jobs: [{ id: 5202, expiredAt: inSeconds(20) }, { id: 5203, expiredAt: inSeconds(180) }] });
+  const { seen, clients } = watched(m);
+  const close = await judgeNow({ jobId: "5202" }, { clients });
+  assert.equal(close.body.result, "expired", JSON.stringify(close.body));
+  assert.match(close.body.reason, /too close/);
+  assert.equal(seen.signatures, 0);
+  const inTime = await judgeNow({ jobId: "5203" }, { clients });
+  assert.equal(inTime.body.result, "judged", JSON.stringify(inTime.body));
+  assert.equal(seen.signatures, 1);
+});
+
+test("a deadline that arrives after the checks ran, before the verdict is signed, stops the signature", async () => {
+  const m = mockChain({ jobs: [{ id: 5204 }] });
+  const { seen, clients } = watched(m);
+  const r = await judgeNow({ jobId: "5204" }, { clients, beforeSettle: async (prepared) => { seen.chainTime = prepared.expiredAt; return { ok: true }; } });
+  assert.equal(r.body.result, "expired", JSON.stringify(r.body));
+  assert.equal(r.body.status, "Submitted");
+  assert.match(r.body.reason, /claimRefund/);
+  assert.equal(seen.signatures, 0);
+  assert.equal(m.calls.writeContract.length, 0);
+});
+
+test("nobody pays for a ruling whose deadline came while the checks ran", async () => {
+  const m = mockChain({ jobs: [{ id: 5211 }] });
+  const { seen, clients } = watched(m);
+  const { getTransaction } = clients.publicClient;
+  // Reading the provider's submission is part of the checks; when it returns, 45 seconds are left.
+  clients.publicClient.getTransaction = async (q) => { const t = await getTransaction(q); seen.chainTime = m.jobs.get(5211n).expiredAt - 45n; return t; };
+  let paid = 0;
+  const r = await judgeNow({ jobId: "5211" }, { clients, beforeSettle: async () => { paid++; return { ok: true }; } });
+  assert.equal(r.body.result, "expired", JSON.stringify(r.body));
+  assert.equal(paid, 0, "no payment is taken");
+  assert.equal(seen.signatures, 0);
+});
+
+test("a failed send is not repeated once the deadline has passed", async () => {
+  const m = mockChain({ jobs: [{ id: 5205 }], relay: "transient-then-ok" });
+  const { seen, clients } = watched(m);
+  const { writeContract } = clients.relayerWallet;
+  clients.relayerWallet = { ...clients.relayerWallet, writeContract: async (x) => { seen.chainTime = m.jobs.get(5205n).expiredAt; return writeContract(x); } };
+  const r = await judgeNow({ jobId: "5205" }, { clients, relayRetryDelayMs: 1 });
+  assert.equal(r.body.result, "expired", JSON.stringify(r.body));
+  assert.equal(m.calls.writeContract.length, 1, "the first try only");
+});
+
+test("a verdict that did land is reported, even when its receipt came back after the deadline", async () => {
+  const m = mockChain({ jobs: [{ id: 5206 }], relay: "receipt-timeout-landed" });
+  const { seen, clients } = watched(m);
+  const { writeContract } = clients.relayerWallet;
+  clients.relayerWallet = { ...clients.relayerWallet, writeContract: async (x) => { seen.chainTime = m.jobs.get(5206n).expiredAt; return writeContract(x); } };
+  const r = await judgeNow({ jobId: "5206" }, { clients, relayRetryDelayMs: 1 });
+  assert.equal(r.body.result, "judged", JSON.stringify(r.body));
+});
+
+test("a verdict that lands while the judge waits to try again is reported as judged, not as expired", async () => {
+  const m = mockChain({ jobs: [{ id: 5212 }], relay: "receipt-timeout-landed" });
+  const { seen, clients } = watched(m);
+  const { readContract } = clients.publicClient;
+  let looks = 0;
+  // The send times out. The first look at the chain is a block too early, and by the next one the deadline has passed.
+  clients.publicClient.readContract = async (q) => {
+    if (q.functionName !== "getVerdict" || m.calls.writeContract.length === 0 || looks++ > 0) return readContract(q);
+    seen.chainTime = m.jobs.get(5212n).expiredAt;
+    return null;
+  };
+  const r = await judgeNow({ jobId: "5212" }, { clients, relayRetryDelayMs: 1 });
+  assert.equal(r.body.result, "judged", JSON.stringify(r.body));
+  assert.equal(m.calls.writeContract.length, 1, "nothing is sent twice");
+});
+
+test("the read-only status and the check before payment say the same about a job past its deadline", async () => {
+  const { rulingPrecheck } = await import("../src/judge-now.js");
+  const m = mockChain({ jobs: [{ id: 5207, expiredAt: inSeconds(-3600) }, { id: 5208 }] });
+  const status = await jobStatus({ jobId: "5207" }, { clients: m.clients });
+  assert.equal(status.body.result, "expired", JSON.stringify(status.body));
+  assert.equal(status.body.status, "Submitted");
+  assert.match(status.body.reason, /claimRefund/);
+  const pre = await rulingPrecheck({ jobId: "5207" }, { clients: m.clients });
+  assert.equal(pre?.body.result, "expired", JSON.stringify(pre));
+  // control: a job with time left is still pending, and may be paid for
+  assert.equal((await jobStatus({ jobId: "5208" }, { clients: m.clients })).body.result, "pending");
+  assert.equal(await rulingPrecheck({ jobId: "5208" }, { clients: m.clients }), null);
+});
+
+test("the sweep does not rule on a job past its deadline", async () => {
+  const m = mockChain({ jobs: [{ id: 5209, expiredAt: inSeconds(-1) }, { id: 5210 }] });
+  const { getTransaction } = m.clients.publicClient;
+  let submissionsRead = 0;
+  m.clients.publicClient.getTransaction = async (q) => { submissionsRead++; return getTransaction(q); };
+  const r = await sweepRecent({ clients: m.clients }, { lookbackBlocks: 1000n });
+  assert.equal(r.judged, 1);
+  assert.equal(r.outcomes.find((o) => o.jobId === "5209").outcome, "expired");
+  assert.equal(submissionsRead, 1, "only the job that can still be ruled is worked on");
+  assert.equal(m.calls.writeContract.filter((c) => c.functionName === "relay").length, 1);
+});
+
 /* ----------------------------- ERC-8412 ------------------------------------ */
 
 test("a judged job is offered to ERC-8412 with the ruling's own facts, and the outcome is in the response", async () => {

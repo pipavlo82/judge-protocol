@@ -1,4 +1,4 @@
-Measured 2026-11-12 on forks of Arc testnet (block 71991464), Arc mainnet (block 30803964) and Base (block 56338990).
+Measured 2026-12-28 on forks of Arc testnet (block 79785339), Arc mainnet (block 38817799) and Base (block 76558514).
 
 | Rule | Level | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -33,3 +33,17 @@ Measured 2026-11-12 on forks of Arc testnet (block 71991464), Arc mainnet (block
 | Rejected and Expired are terminal, and their money moves once | SHALL | pass | pass | pass | pass | pass | pass | pass | pass |
 | anyone may trigger a refund after expiry | RECOMMENDED | pass | pass | pass | pass | pass | pass | pass | pass |
 | SHALL rules passed |  | 25/29 | 25/29 | 25/29 | 28/29 | 22/29 | 29/29 | 26/29 | 23/29 |
+
+## Proposed, not in the draft: one deadline for submitted work
+
+From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516). A failure here is not a departure from the draft, which has no such rule.
+
+| Rule | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| settleBy is | expiredAt | expiredAt | expiredAt | submission + review window | expiredAt + 15 minutes | expiredAt | expiredAt | expiredAt + 1 hour |
+| complete works one second before settleBy | pass | pass | pass | pass | pass | pass | pass | pass |
+| complete reverts at settleBy | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider | FAIL: the evaluator could still pay the provider |
+| reject of submitted work reverts at settleBy | FAIL: the evaluator could still reject the work | FAIL: the evaluator could still reject the work | FAIL: the evaluator could still reject the work | pass | FAIL: the evaluator could still reject the work | FAIL: the evaluator could still reject the work | FAIL: the evaluator could still reject the work | FAIL: the evaluator could still reject the work |
+| claimRefund of submitted work reverts one second before settleBy | pass | pass | pass | pass | pass | pass | pass | pass |
+| claimRefund of submitted work succeeds at settleBy | pass | pass | pass | FAIL: claimRefund of submitted work at settleBy reverts | pass | pass | pass | pass |
+| complete and claimRefund in one block at settleBy: either order ends the same way | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | pass | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid |

@@ -42,6 +42,19 @@ test("pollOnce past the tip scans nothing and does not move backwards", async ()
   assert.deepEqual(ranges, []);
 });
 
+test("a deadline counts as reached when either clock says so, and an unreadable chain head is an error", async () => {
+  const { secondsLeft } = await import("../src/engine.js");
+  const chainAt = (t) => ({ getBlock: async ({ blockTag }) => { assert.equal(blockTag, "latest"); return { number: 1n, timestamp: t }; } });
+  const deadline = 1_790_000_000n;
+  const at = (chain, clock) => secondsLeft(chainAt(chain), deadline, Number(clock) * 1000);
+  assert.equal(await at(deadline - 31n, deadline - 31n), 31n);
+  assert.equal(await at(deadline - 30n, deadline - 3600n), 30n, "the chain is closer to the deadline than this machine's clock");
+  assert.equal(await at(deadline - 3600n, deadline - 30n), 30n, "a node that lags behind does not extend the deadline");
+  assert.equal(await at(deadline, deadline - 1n), 0n);
+  const down = { getBlock: async () => { throw new Error("HTTP request failed. Status: 503"); } };
+  await assert.rejects(secondsLeft(down, deadline), /503/);
+});
+
 test("a verdict is dated no later than the chain head, whichever clock runs ahead", async () => {
   const { verdictTimestamp, VERDICT_CLOCK_MARGIN_S } = await import("../src/engine.js");
   const chainAt = (t) => ({ getBlock: async ({ blockTag }) => { assert.equal(blockTag, "latest"); return { number: 1n, timestamp: t }; } });

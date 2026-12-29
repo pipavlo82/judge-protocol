@@ -89,6 +89,11 @@ contract ConformanceBaseContracts142e669 is ERC8183Conformance {
         return abi.encodeWithSignature("claimRefund(uint256)", jobId);
     }
 
+    /// Submitted work is refundable only after a further period kept for the evaluator.
+    function _settleBy(uint256 jobId) internal view override returns (uint256) {
+        return _job(jobId).expiredAt + ERC8183(escrow).EVALUATION_GRACE_PERIOD();
+    }
+
     function _job(uint256 jobId) internal view override returns (JobView memory v) {
         (bool ok, bytes memory ret) = escrow.staticcall(abi.encodeWithSignature("getJob(uint256)", jobId));
         require(ok, "getJob reverted");

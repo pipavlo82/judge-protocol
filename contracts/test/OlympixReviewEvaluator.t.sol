@@ -111,6 +111,7 @@ contract OlympixReviewEvaluatorTest is Test {
         j.provider = provider;
         j.status = status;
         j.evaluator = evaluator;
+        j.expiredAt = uint48(block.timestamp + 1 days);
         j.description = "job";
         vm.mockCall(baseAcp, abi.encodeWithSignature("getJob(uint256)", jobId), abi.encode(j));
         vm.mockCall(baseAcp, abi.encodeWithSelector(IACP.complete.selector), abi.encode());

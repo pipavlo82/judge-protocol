@@ -27,12 +27,12 @@ import "./interfaces/IACP.sol";
 ///
 ///         Non-upgradeable by design (the spec warns hooks/evaluators should not
 ///         change behavior mid-job). A v2 deploys a new address; clients opt in.
-/// @dev    JudgeEvaluatorBaseLayout: JudgeEvaluator.sol copied line for line, except that the two places that read a
-///         job go through _jobState(), which decodes the 13-field Job of the ERC-8183 authors' repository
-///         erc-8183/base-contracts (checked at commit 142e669: per-job token, ERC-8004 agent id, claim settlement,
-///         payout receiver) instead of the published 9-field one. complete/reject keep the same signatures and the
-///         statuses the same order. JudgeEvaluator.sol stays byte-identical to the deployed, Sourcify-verified
-///         contracts; judge-service/test/evaluator-layouts.test.js checks that the two files differ only here.
+/// @dev    JudgeEvaluatorBaseLayout: JudgeEvaluator.sol copied line for line, except that every job is read through
+///         _jobState(), which decodes the 13-field Job of the ERC-8183 authors' repository erc-8183/base-contracts
+///         (checked at commit 142e669: per-job token, ERC-8004 agent id, claim settlement, payout receiver) instead of
+///         the published 9-field one, and adds that escrow's grace period to the settlement deadline. complete/reject
+///         keep the same signatures and the statuses the same order. A verdict dated before the submission this escrow
+///         records is refused too. judge-service/test/evaluator-layouts.test.js checks that nothing else differs.
 contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     using ECDSA for bytes32;
     using SafeERC20 for IERC20;
@@ -127,6 +127,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     error ZeroCriteria();
     error SupersededVerdict();
     error PauseRequired();
+    error SettlementClosed();
     error VerdictBeforeSubmission();
 
     /*//////////////////////////////////////////////////////////////
@@ -185,7 +186,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
         if (!isSigner[msg.sender] && msg.sender != owner()) revert NotSigner();
         if (criteriaHash == bytes32(0)) revert ZeroCriteria();
         if (jobCriteria[jobId] != bytes32(0)) revert AlreadyRegistered();
-        (IACP.JobStatus status, address evaluator,) = _jobState(jobId);
+        (IACP.JobStatus status, address evaluator,,) = _jobState(jobId);
         if (evaluator != address(this)) revert NotThisJudge();
         if (uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();
         jobCriteria[jobId] = criteriaHash;
@@ -236,12 +237,16 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     }
 
     function _resolve(Verdict calldata v, address signer) internal {
-        (IACP.JobStatus status, address evaluator, uint256 submittedAt) = _jobState(v.jobId);
+        (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 settleBy) = _jobState(v.jobId);
 
         // 3. Job must be awaiting evaluation and must name THIS contract as its
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (evaluator != address(this)) revert JobNotSubmitted();
+        // From settleBy on (expiredAt plus the period this escrow keeps for the evaluator) the escrow refunds the client,
+        // and it would still accept a verdict too. A verdict settles strictly before that, so a job is never decided by
+        // which of two transactions lands first.
+        if (block.timestamp >= settleBy) revert SettlementClosed();
         // Unreachable against an escrow that moves the job out of Submitted in the same call (as
         // Circle's and the reference escrow do): the status check above fires first. Kept as a guard
         // for an escrow that does not.
@@ -311,7 +316,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
         if (cleared == bytes32(0)) revert NothingRegistered();
         // After submission the criteria a provider delivered against are bound: clearing them then is an emergency
         // step that needs the guardian's pause, so it happens in the open with no relay racing it (Olympix 5.2.5).
-        (IACP.JobStatus status,,) = _jobState(jobId);
+        (IACP.JobStatus status,,,) = _jobState(jobId);
         if (!paused && uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();
         delete jobCriteria[jobId];
         emit CriteriaCleared(jobId, cleared);
@@ -403,12 +408,20 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     function _jobState(uint256 jobId)
         internal
         view
-        returns (IACP.JobStatus status, address evaluator, uint256 submittedAt)
+        returns (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 settleBy)
     {
         (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("getJob(uint256)", jobId));
         if (!ok) revert UnreadableJob();
         BaseJob memory j = abi.decode(ret, (BaseJob));
         if (j.status > uint8(IACP.JobStatus.Expired)) revert UnreadableJob();
-        return (IACP.JobStatus(j.status), j.evaluator, j.submittedAt);
+        return (IACP.JobStatus(j.status), j.evaluator, j.submittedAt, uint256(j.expiredAt) + _gracePeriod());
+    }
+
+    /// @dev This escrow refunds submitted work only after an extra period kept for the evaluator, which it publishes as
+    ///      EVALUATION_GRACE_PERIOD (1 hour at 142e669). Zero for an escrow with this layout that has no such period:
+    ///      its refund opens at expiredAt.
+    function _gracePeriod() internal view returns (uint256) {
+        (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("EVALUATION_GRACE_PERIOD()"));
+        return ok && ret.length == 32 ? abi.decode(ret, (uint256)) : 0;
     }
 }

@@ -12,7 +12,7 @@
 import { parseAbiItem, decodeEventLog } from "viem";
 import { config } from "./config.js";
 import { acpAbi, judgeAbi, STATUS } from "./abi.js";
-import { prepareRuling, settleRuling, offerToErc8412, attesterFor, pollOnce, isRevert, MIN_BUDGET } from "./engine.js";
+import { prepareRuling, settleRuling, offerToErc8412, attesterFor, pollOnce, isRevert, tooLate, START_MARGIN_S, MIN_BUDGET } from "./engine.js";
 import { extractCriteria, criteriaHash } from "./criteria.js";
 import { validateCriteria } from "./checkers/index.js";
 import { makeClients as defaultMakeClients, makePublicClient as defaultMakePublicClient } from "./signer.js";
@@ -51,6 +51,11 @@ const reply = (status, body) => ({ status, body: jsonable(body) });
 const isNoJob = (job) => !job || /^0x0{40}$/i.test(String(job.client ?? "")) && /^0x0{40}$/i.test(String(job.evaluator ?? ""));
 /** What a job that is not Submitted means for a ruling. */
 const statusResult = (status) => status === "Open" || status === "Funded" ? "not-submitted" : status === "Expired" ? "expired" : "closed";
+/** The answer for a job that is still Submitted but out of time, or null while there is time to rule. */
+async function deadlineReply(publicClient, jobId, expiredAt) {
+  const late = await tooLate(publicClient, BigInt(expiredAt), START_MARGIN_S);
+  return late && reply(200, { result: "expired", jobId, status: "Submitted", reason: late.reason });
+}
 
 export function parseJobIdInput(v) {
   const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
@@ -133,6 +138,8 @@ async function ruleOn(jobId, input, clients, deps) {
   if (existing) return reply(200, { result: "already-judged", jobId, verdict: existing });
   const status = STATUS[Number(job.status)];
   if (status !== "Submitted") return reply(200, { result: statusResult(status), jobId, status });
+  const late = await deadlineReply(publicClient, jobId, job.expiredAt);
+  if (late) return late;
 
   const key = jobId.toString();
   const cached = recall(key);
@@ -148,7 +155,7 @@ async function ruleOn(jobId, input, clients, deps) {
   try {
     prepared = await prepareRuling(jobId, sub.deliverable, clients, sub.txHash);
     if (prepared.outcome === "ready") {
-      const refused = await contractRefusal(publicClient, jobId, prepared.criteriaHash, clients.signerAccount.address);
+      const refused = await settleRefusal(publicClient, jobId, prepared.expiredAt, prepared.criteriaHash, clients.signerAccount.address);
       if (refused) return refused;
     }
     if (prepared.outcome === "ready" && deps.beforeSettle) {
@@ -180,6 +187,7 @@ async function ruleOn(jobId, input, clients, deps) {
     return r;
   }
   if (outcome.outcome === "skip") return reply(200, { result: "skipped", jobId, reason: outcome.reason });
+  if (outcome.outcome === "expired") return reply(200, { result: "expired", jobId, status, reason: outcome.reason });
   return reply(200, { result: outcome.outcome, jobId });
 }
 
@@ -209,20 +217,23 @@ export async function rulingPrecheck(input = {}, deps = {}) {
   const v = validateCriteria(criteria);
   if (!v.valid) return reply(422, { result: "abstained", jobId, reason: `invalid criteria: ${v.reason}` });
   try {
-    return await contractRefusal(publicClient, jobId, criteriaHash(criteria), clients.signerAccount.address);
+    return await settleRefusal(publicClient, jobId, job.expiredAt, criteriaHash(criteria), clients.signerAccount.address);
   } catch {
     return reply(503, { result: "retry-later", jobId, reason: "could not read Arc testnet right now; try again shortly" });
   }
 }
 
 /**
- * The contract's own refusals that do not depend on the signature. Checked
- * before anyone is asked to pay and again right before a payment settles, so
- * nobody pays for a verdict the contract would refuse. Null means none apply.
+ * The deadline, and the contract's own refusals that do not depend on the
+ * signature. Checked before anyone is asked to pay and again right before a
+ * payment settles, so nobody pays for a verdict that could not settle. Null
+ * means none apply.
  */
-async function contractRefusal(publicClient, jobId, cHash, signer) {
+async function settleRefusal(publicClient, jobId, expiredAt, cHash, signer) {
   const read = (functionName, args) => publicClient.readContract({ address: config.judgeAddress, abi: judgeAbi, functionName, ...(args ? { args } : {}) });
-  const [paused, authorized, registered] = await Promise.all([read("paused"), read("isSigner", [signer]), read("jobCriteria", [jobId])]);
+  const [paused, authorized, registered, late] = await Promise.all([read("paused"), read("isSigner", [signer]), read("jobCriteria", [jobId]),
+    deadlineReply(publicClient, jobId, expiredAt)]);
+  if (late) return late;
   if (paused) return reply(503, { result: "retry-later", jobId, reason: "the judge contract is paused right now; try again later" });
   if (!authorized) return reply(503, { result: "retry-later", jobId, reason: "the judge's signer is not authorized on chain right now; try again later" });
   if (!/^0x0{64}$/i.test(String(registered)) && String(registered).toLowerCase() !== String(cHash).toLowerCase()) {
@@ -253,7 +264,8 @@ async function readStatus(input, deps) {
   const v = await readVerdict(publicClient, jobId);
   if (v) return reply(200, { result: "judged", jobId, verdict: v });
   const status = STATUS[Number(job.status)];
-  return reply(200, { result: status === "Submitted" ? "pending" : statusResult(status), jobId, status });
+  if (status !== "Submitted") return reply(200, { result: statusResult(status), jobId, status });
+  return await deadlineReply(publicClient, jobId, job.expiredAt) ?? reply(200, { result: "pending", jobId, status });
 }
 
 export async function sweepRecent(deps = {}, { lookbackBlocks = SWEEP_LOOKBACK_BLOCKS } = {}) {

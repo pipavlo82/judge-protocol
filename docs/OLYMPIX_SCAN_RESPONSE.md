@@ -10,6 +10,9 @@ Fixes are on branch `olympix-findings`:
 - `44aceba`: the Arc evaluators, the arbitrator and the reputation hook.
 - `d37b137`: new tests for the mutants that survived (`contracts/test/MutationKills.t.sol`).
 
+- Added 2026-12-29, on branch `settlement-deadline`: 5.2.2 site d, which this response first acknowledged as a design
+  decision, is fixed as well.
+
 For every fix, I first ran the new test against the code with that fix taken out, to see the test fail. The full
 suite passes, and so do the fork suites against Arc mainnet, Arc testnet, Base and the real BNB testnet kernel.
 
@@ -91,13 +94,21 @@ Verdict labels follow the report: True positive, False positive, Design decision
 
 **5.2.2 Expiry boundary unenforced on submit/complete vs refund** (5 sites)
 
-- Verdict: Design decision. **Acknowledged.**
+- Verdict: Design decision at sites a, b, c and e. **Acknowledged.** True positive at site d. **Fixed** on 2026-12-29.
 - Sites a, b and e are in the vendored escrow and site c is the BNB kernel. ERC-8183 makes `claimRefund` at expiry
   the guaranteed exit, and an expired, unsettled job goes back to the client. Judge's conformance suite checks
-  exactly that.
-- Site d (`JudgeEvaluator`): the evaluator follows the escrow's state, and ERC-8183 leaves the final word on
-  expiry to the escrow.
-- Operational mitigation: the service settles each verdict as soon as it signs it, far ahead of `expiredAt`.
+  exactly that. The draft does not say that `complete` and `reject` stop at expiry, so on these escrows both can land.
+  A rule that closes this is proposed for the ERC, and the suite now measures it on the live escrows
+  ([CONFORMANCE.md](CONFORMANCE.md)).
+- Site d (`JudgeEvaluator`): the first version of this response left the deadline to the escrow. That was wrong for an
+  evaluator: with both calls open, whichever lands first decides who is paid. `JudgeEvaluator` and
+  `JudgeEvaluatorBaseLayout` now revert `SettlementClosed` from the deadline on, and `JudgeDeterministicPolicy` answers
+  PENDING.
+- The judge service no longer signs or sends a verdict within 30 seconds of the deadline or after it.
+- The live mainnet contract keeps the old rule: a verdict signed in time can still be relayed after expiry, for up to a
+  day, if the client has not claimed the refund yet.
+- Tests: `SettlementDeadline.t.sol`, and on forks of the live Arc mainnet escrow and the real BNB testnet kernel,
+  `ArcMainnetFork.t.sol` and `JudgeOnBnbKernelFork.t.sol`.
 
 **5.2.3 Client-chosen evaluator can reject delivered work** (2 sites, vendored escrow)
 
@@ -162,9 +173,9 @@ for Judge's own suite.
 | | Count |
 |---|---|
 | Findings | 19 (10 issues) |
-| Fixed in code | 8 findings (5.1.1, 5.1.3 a, c, d, 5.1.4, 5.2.1, 5.2.5, 5.2.6) |
+| Fixed in code | 9 findings (5.1.1, 5.1.3 a, c, d, 5.1.4, 5.2.1, 5.2.2 d, 5.2.5, 5.2.6) |
 | Mitigated: revocation added, submission binding stays off-chain on Arc | 2 findings (5.1.3 b, e) |
-| Acknowledged: vendored escrow, BNB kernel or ERC-8183 design | 9 findings (5.1.2, 5.2.2 a to e, 5.2.3 a and b, 5.2.4) |
+| Acknowledged: vendored escrow, BNB kernel or ERC-8183 design | 8 findings (5.1.2, 5.2.2 a, b, c, e, 5.2.3 a and b, 5.2.4) |
 | False positives | 0 |
 
 Thank you to Olympix and Arc for the scan. Questions are welcome in the group, or as an issue on the repository.

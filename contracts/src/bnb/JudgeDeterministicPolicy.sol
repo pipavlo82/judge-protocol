@@ -23,8 +23,8 @@ interface IJobPolicySource {
 ///         signature, not the caller, is what the policy trusts. The judging itself stays off chain and
 ///         recomputable (the verdict's evidenceHash commits to the criteria, the delivered bytes and every check).
 /// @dev `check` is a view, as the router requires, so nothing is stored at settlement; the router records the
-///      verdict and reason (the evidenceHash) in its JobSettled event. onSubmitted records the deliverable so a
-///      verdict can be bound to it even if the kernel's job record is not readable from the policy.
+///      verdict and reason (the evidenceHash) in its JobSettled event. onSubmitted records the deliverable and the
+///      time of the submission, so a verdict is bound to what the provider handed in and never predates it.
 contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
     using ECDSA for bytes32;
 
@@ -54,7 +54,7 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
 
     /// @notice The router allowed to call onSubmitted (and the only one whose settle this policy answers).
     address public immutable router;
-    /// @notice The kernel the router drives; recorded for verifiers, not read here.
+    /// @notice The kernel the router drives, read here for a job's status and its deadline.
     address public immutable commerce;
 
     mapping(address => bool) public isSigner;
@@ -192,6 +192,9 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
         if (v.timestamp + MAX_VERDICT_AGE < block.timestamp) return (PENDING, bytes32(0));
         if (v.timestamp < submittedAt[jobId]) return (PENDING, bytes32(0)); // judged before this submission existed
         if (v.timestamp <= verdictFloor[jobId]) return (PENDING, bytes32(0)); // superseded by a later verdict
+        // From expiredAt on the kernel refunds the client, and it would still accept a verdict too. A verdict counts
+        // strictly before that, so a job is never decided by which of two transactions lands first.
+        if (block.timestamp >= IBnbCommerce(commerce).getJob(jobId).expiredAt) return (PENDING, bytes32(0));
         (address recovered, ECDSA.RecoverError err,) = _hashTypedDataV4(_hashVerdict(v)).tryRecover(sig);
         if (err != ECDSA.RecoverError.NoError || !isSigner[recovered]) return (PENDING, bytes32(0));
         return (v.pass ? APPROVE : REJECT, v.evidenceHash);

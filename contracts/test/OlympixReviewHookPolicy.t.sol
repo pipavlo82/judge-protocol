@@ -71,6 +71,9 @@ contract OlympixReviewHookPolicyTest is Test {
         address[] memory signers = new address[](1);
         signers[0] = signer;
         policy = new JudgeDeterministicPolicy(router, commerce, guardian, signers);
+        IBnbCommerce.Job memory job; // what the policy reads from the kernel: a deadline that is still ahead
+        job.expiredAt = block.timestamp + 7 days;
+        vm.mockCall(commerce, abi.encodeWithSelector(IBnbCommerce.getJob.selector), abi.encode(job));
     }
 
     /* --------------------------- hook helpers --------------------------- */

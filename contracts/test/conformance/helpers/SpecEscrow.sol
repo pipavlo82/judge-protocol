@@ -107,10 +107,14 @@ contract SpecEscrow is ReentrancyGuard {
         emit JobSubmitted(jobId, msg.sender, deliverable);
     }
 
+    /// @dev The draft sets no deadline for a verdict; SpecEscrowSettleBy adds the proposed one here.
+    function _checkDeadline(Job storage j) internal view virtual {}
+
     function complete(uint256 jobId, bytes32 reason, bytes calldata) external nonReentrant {
         Job storage j = jobs[jobId];
         if (j.status != JobStatus.Submitted) revert WrongStatus();
         if (msg.sender != j.evaluator) revert Unauthorized();
+        _checkDeadline(j);
         j.status = JobStatus.Completed;
         uint256 fee = (j.budget * platformFeeBP) / 10_000;
         if (fee > 0) paymentToken.safeTransfer(treasury, fee);
@@ -127,6 +131,7 @@ contract SpecEscrow is ReentrancyGuard {
             if (msg.sender != j.client) revert Unauthorized();
         } else if (s == JobStatus.Funded || s == JobStatus.Submitted) {
             if (msg.sender != j.evaluator) revert Unauthorized();
+            if (s == JobStatus.Submitted) _checkDeadline(j);
         } else {
             revert WrongStatus();
         }
@@ -150,5 +155,18 @@ contract SpecEscrow is ReentrancyGuard {
 
     function getJob(uint256 jobId) external view returns (Job memory) {
         return jobs[jobId];
+    }
+}
+
+/// @notice The same escrow with one rule the draft does not have, as proposed on Ethereum Magicians (t/27902, post 516):
+///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. It still passes
+///         every test of the draft's own rules, so the rule can be added without breaking any of them.
+contract SpecEscrowSettleBy is SpecEscrow {
+    error SettlementClosed();
+
+    constructor(IERC20 token_, address treasury_, uint256 platformFeeBP_) SpecEscrow(token_, treasury_, platformFeeBP_) {}
+
+    function _checkDeadline(Job storage j) internal view override {
+        if (block.timestamp >= j.expiredAt) revert SettlementClosed();
     }
 }

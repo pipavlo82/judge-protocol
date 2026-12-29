@@ -125,7 +125,7 @@ finds submissions from the last ~2 days).
 | 200 | `already-judged` | A verdict already exists (maybe another caller asked first). Includes `verdict`. | Done. |
 | 200 | `not-ours` | The job names a different evaluator. | Create the job with the JudgeEvaluator address. |
 | 200 | `not-submitted` | The job is Open or Funded, not Submitted yet. | Ask again after `submit`. |
-| 200 | `expired` | The client already took the escrow back with `claimRefund` after expiry. | Nothing to rule. |
+| 200 | `expired` | The job reached its deadline without a ruling: the client already took the escrow back, or (with `status` `Submitted` and a `reason`) `expiredAt` has passed or is a minute or less away, too late for a verdict to settle safely. | The client calls `claimRefund` from `expiredAt` on. Next time leave the judge more time. |
 | 200 | `closed` | The job was already completed or rejected. | Nothing to rule. |
 | 200 | `skipped` | For example the budget is under 0.01 USDC (spam guard). | Use a budget of at least 0.01 USDC. |
 | 404 | `not-found` | No job with this id exists on the ACP contract. | Check the job id (and that you are on Arc testnet). |
@@ -138,7 +138,8 @@ finds submissions from the last ~2 days).
 
 ### `GET /api/judge?jobId=<id>`
 Read-only. `result` is `judged` (with the on-chain `verdict`), `pending` (Submitted,
-not ruled yet), `not-submitted`, `expired`, `closed`, `not-ours`, or `not-found`. It never signs.
+not ruled yet), `not-submitted`, `expired` (no ruling, and the deadline has passed or is a minute or
+less away), `closed`, `not-ours`, or `not-found`. It never signs.
 
 ### `POST /api/evaluate`
 Dry run, see Path B. Body: `criteria` plus exactly one of `deliverable` (text) or
@@ -155,8 +156,9 @@ ERC-8183 contract has no evaluator fee; the free `POST /api/judge` keeps working
   header (x402 v2). Any other job is answered for free, with the same `result` values as above.
 - Send the signed payment in a `payment-signature` header. The judge checks it locally (terms,
   recipient, amount, canonical numbers, signature), asks Circle Gateway to verify it, checks your
-  Gateway balance, prepares the verdict, checks the contract would accept it (not paused, signer
-  authorized, no other criteria registered), and only then settles the payment and signs.
+  Gateway balance, prepares the verdict, checks it can still settle (more than a minute left before
+  `expiredAt`, contract not paused, signer authorized, no other criteria registered), and only then
+  settles the payment and signs.
 - Every answer carries `charged`: `true`, `false`, or `"unknown"` if Gateway could not confirm.
   That includes malformed or oversized requests (400, 413), which are never charged.
   A settled payment's receipt comes back in the `PAYMENT-RESPONSE` header and as `payment` in the
@@ -168,8 +170,9 @@ ERC-8183 contract has no evaluator fee; the free `POST /api/judge` keeps working
   still fails after your payment settled, the answer says which way. If it did not go through,
   ask again for free with `POST /api/judge` (same `jobId` and `submitTx`): the judge rules again,
   and without `http-endpoint` checks it reaches the same verdict. If the contract refused it, that
-  is a fault on the judge's side: report it at the repo's issues. The fee is not refunded
-  automatically.
+  is a fault on the judge's side: report it at the repo's issues. The same goes for the rare case
+  where the deadline arrives after your payment settled: no verdict settles, and asking again cannot
+  help. The fee is not refunded automatically.
 
 With Circle's client (`npm install @circle-fin/x402-batching`):
 

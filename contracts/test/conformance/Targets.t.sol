@@ -217,8 +217,12 @@ contract ConformanceSuiteSelfCheck is ReferenceShapes {
 
     function _setUpTarget() internal override returns (bool) {
         usdc = new MockUSDC();
-        escrow = address(new SpecEscrow(IERC20(address(usdc)), makeAddr("treasury"), _feeBP()));
+        escrow = _deploy();
         return true;
+    }
+
+    function _deploy() internal virtual returns (address) {
+        return address(new SpecEscrow(IERC20(address(usdc)), makeAddr("treasury"), _feeBP()));
     }
 
     function _escrow() internal view override returns (address) {
@@ -248,6 +252,18 @@ contract ConformanceSuiteSelfCheck is ReferenceShapes {
 contract ConformanceSuiteSelfCheckWithFee is ConformanceSuiteSelfCheck {
     function _feeBP() internal pure override returns (uint256) {
         return 250;
+    }
+}
+
+/// @notice The proposed deadline's own check, on every plain `forge test` too: an escrow written from the Specification
+///         section with that one rule added passes the draft's 30 tests and the proposed ones.
+contract ConformanceProposedSelfCheck is ConformanceSuiteSelfCheck {
+    function _deploy() internal override returns (address) {
+        return address(new SpecEscrowSettleBy(IERC20(address(usdc)), makeAddr("treasury"), _feeBP()));
+    }
+
+    function _proposedEnabled() internal pure override returns (bool) {
+        return true;
     }
 }
 
@@ -298,6 +314,13 @@ contract ConformanceG2JobsArcMainnet is ArcFork {
         return 0xac1d948e8127A173f6a594445277476aaE5353EB;
     }
 
+    /// The evaluator's time is a review window that starts at submission; after it, anyone may settle to the provider.
+    function _settleBy(uint256 jobId) internal view override returns (uint256) {
+        (bool ok, bytes memory ret) = _escrow().staticcall(abi.encodeWithSignature("settleableAt(uint256)", jobId));
+        require(ok, "settleableAt reverted");
+        return abi.decode(ret, (uint256));
+    }
+
     function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
         return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
     }
@@ -334,6 +357,13 @@ contract ConformanceVirtualsBase is ReferenceShapes {
 
     function _escrow() internal pure override returns (address) {
         return ESCROW;
+    }
+
+    /// Submitted work is refundable only after a further period kept for the evaluator.
+    function _settleBy(uint256 jobId) internal view override returns (uint256) {
+        (bool ok, bytes memory ret) = ESCROW.staticcall(abi.encodeWithSignature("EVALUATOR_GRACE_PERIOD()"));
+        require(ok, "EVALUATOR_GRACE_PERIOD reverted");
+        return _job(jobId).expiredAt + abi.decode(ret, (uint256));
     }
 
     function _token() internal pure override returns (address) {
