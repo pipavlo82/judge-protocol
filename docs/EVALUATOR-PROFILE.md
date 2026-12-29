@@ -137,9 +137,27 @@ Write a contract that inherits `ERC8183EvaluatorProfile`, in your project or in
 | `_collectFee` | how its fee leaves it, if it does not pass the fee on by itself |
 | `_settleBy` | when the refund opens, if that is later than `expiredAt` |
 | `_providerShare` | the least a completed job leaves the provider, if your escrow takes other fees than the platform's and the evaluator's, which the reference escrow publishes |
+| `_expectedCredits` | optional [exact amounts for each recipient](#check-who-receives-each-fee) on completion |
 
 These must not revert when the evaluator refuses: the checks look at the job and the balances, not at reverts. `JudgeProfile`
 and `EvaluatorProfileProofEvaluator8183` in `EvaluatorProfile.t.sol` are examples to copy.
+
+### Check who receives each fee
+
+By default, a job can pass when the provider gets its share and a fee goes to the wrong address. If the agreement fixes
+the split, override `_expectedCredits(jobId)` in a revision that includes this hook (`conformance-v1.2` predates it).
+An empty array keeps the default checks.
+
+The profile reads the plan and balances once, just after funding and before delivery. Include the provider and all fees
+in token units, totalling `BUDGET`. Combine amounts for the same address. The zero address, client and escrow cannot be
+recipients. A zero amount can check that an address keeps none of the new payment.
+
+On completion, the usual checks still apply. Each listed balance must also have increased by exactly its declared amount.
+For a fee forwarded in the same call, name its recipient. For a fee held until later collection, name the evaluator.
+These balances describe the net result at completion. They cannot identify intermediate transfers or later withdrawals.
+
+[The local example](../contracts/test/evaluator/EvaluatorCredits.t.sol) expects 970,000 units for the provider, 20,000
+for the platform and 10,000 for the evaluator. It catches a change of treasury even when all three amounts stay the same.
 
 ## Limits
 
