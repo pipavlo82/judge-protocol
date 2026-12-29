@@ -101,6 +101,12 @@ abstract contract ERC8183Hooks is ERC8183Conformance {
         vm.skip(true, why);
     }
 
+    /// Override this for an escrow that is known to have no hooks. From the outside, one that has none and one that only takes
+    /// hooks it knows look the same: both refuse the hook of these tests.
+    function _hasNoHooks() internal view virtual returns (bool) {
+        return false;
+    }
+
     // ───────────── attaching the hook ─────────────
 
     /// "Implementations MAY maintain an allowlist or registry of audited hook contracts." Where it is the reference code's
@@ -117,6 +123,10 @@ abstract contract ERC8183Hooks is ERC8183Conformance {
         delete whyNot;
         delete calledBefore;
         delete calledAfter;
+        if (_hasNoHooks()) {
+            whyNot = "this escrow has no hooks";
+            return;
+        }
         jobHook = address(0);
         bytes32 without = keccak256(_createJobData(provider, evaluator, block.timestamp + LIFETIME));
         probe = new ProbeHook();
@@ -230,7 +240,7 @@ abstract contract ERC8183Hooks is ERC8183Conformance {
     /// finds it as the call leaves it.
     function _around(uint256 which) private {
         (bool offered, uint256 jobId) = _ready(which);
-        if (!offered) _notApplicable("a job cannot start without a provider here");
+        if (!offered) _notApplicable(NO_LATER_PROVIDER);
         (address actor, bytes memory data) = _step(which, jobId);
         bytes32 was = _look(jobId);
         vm.recordLogs();

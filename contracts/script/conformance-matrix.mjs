@@ -116,11 +116,21 @@ async function blockOf(url) {
   return Number(BigInt((await res.json()).result));
 }
 
-/** What a test's result says: "pass", "n/a", or "FAIL: " and what happened. */
+// Why a test of the suite skips itself because its rule does not apply, in its own words.
+export const NOT_HERE = [
+  "a job cannot start without a provider here",
+  "the hook is not called here",
+  "this escrow has no hooks",
+  "createJob takes no hook here",
+  "the hook is stored and never called: a kernel without hooks, which the draft allows",
+];
+
+/** What a test's result says: "pass", "n/a", "not run", or "FAIL: " and what happened. A test that was skipped for any other reason
+ *  than the suite's own did not check its rule, so it does not count as one that does not apply. */
 export function verdict(result) {
   if (!result) return "not run";
   if (result.status === "Success") return "pass";
-  if (result.status === "Skipped") return "n/a";
+  if (result.status === "Skipped") return NOT_HERE.includes(result.reason) ? "n/a" : "not run";
   const reason = String(result.reason ?? "failed");
   const must = reason.match(/^this call must succeed: (.*)$/);
   return must ? `FAIL: ${must[1]} reverts` : `FAIL: ${reason}`;

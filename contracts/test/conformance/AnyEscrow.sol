@@ -513,7 +513,7 @@ abstract contract AnyEscrow is ERC8183Hooks {
 
     /// Approve through zero, which is what tokens like USDT ask for.
     function _give(address token, address who, uint256 amount) private {
-        deal(token, who, IERC20Balance(token).balanceOf(who) + amount);
+        deal(token, who, _holds(token, who) + amount);
         vm.startPrank(who);
         (bool ok,) = token.call(abi.encodeWithSignature("approve(address,uint256)", _escrow(), 0));
         (ok,) = token.call(abi.encodeWithSignature("approve(address,uint256)", _escrow(), type(uint256).max));

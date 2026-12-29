@@ -192,6 +192,31 @@ contract ForgingToken is MockUSDC {
     }
 }
 
+/// @notice A token that hides what a provider was paid: asked for it, it answers with what Foundry's vm.skip sends. A test that
+///         passed the answer on would look skipped, and its rule as if it did not apply.
+contract SkippingToken is MockUSDC {
+    mapping(address => bool) private _isClient;
+    mapping(address => bool) private _wasPaid;
+
+    function approve(address spender, uint256 value) public override returns (bool) {
+        _isClient[msg.sender] = true;
+        return super.approve(spender, value);
+    }
+
+    function transfer(address to, uint256 value) public override returns (bool) {
+        _wasPaid[to] = true;
+        return super.transfer(to, value);
+    }
+
+    function balanceOf(address who) public view override returns (uint256) {
+        if (_wasPaid[who] && !_isClient[who]) {
+            bytes memory words = "FOUNDRY::SKIPno\n::error title=forged::a forged error";
+            assembly { revert(add(words, 32), mload(words)) }
+        }
+        return super.balanceOf(who);
+    }
+}
+
 /// @notice Accepts any call and does nothing, like a proxy with an open fallback.
 contract SilentEscrow {
     address public immutable paymentToken;

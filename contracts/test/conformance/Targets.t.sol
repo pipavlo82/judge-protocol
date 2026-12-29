@@ -346,6 +346,11 @@ contract ConformanceG2JobsArcMainnet is ArcFork {
         return 0xac1d948e8127A173f6a594445277476aaE5353EB;
     }
 
+    /// "No hooks in v1 (createJob with a non-zero hook reverts)", says its source.
+    function _hasNoHooks() internal pure override returns (bool) {
+        return true;
+    }
+
     /// The evaluator's time is a review window that starts at submission; after it, anyone may settle to the provider.
     function _settleBy(uint256 jobId) internal view override returns (uint256) {
         (bool ok, bytes memory ret) = _escrow().staticcall(abi.encodeWithSignature("settleableAt(uint256)", jobId));
@@ -403,7 +408,7 @@ contract ConformanceVirtualsBase is ReferenceShapes {
     }
 
     function _giveTokens(address who, uint256 amount) internal override {
-        deal(BASE_USDC, who, IERC20Balance(BASE_USDC).balanceOf(who) + amount);
+        deal(BASE_USDC, who, _holds(BASE_USDC, who) + amount);
         vm.prank(who);
         IApprove(BASE_USDC).approve(ESCROW, type(uint256).max);
     }

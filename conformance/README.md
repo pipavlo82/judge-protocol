@@ -142,6 +142,9 @@ job is in the state the draft names, and finds the fields of `getJob` by their v
 Such an escrow can still run the same tests, with a target written for it:
 [Add an implementation](../docs/CONFORMANCE.md#add-an-implementation).
 
+**And no contract can talk its way out of a rule.** A rule counts as "does not apply" only for one of the suite's own reasons. If
+the escrow or its token refuses an answer that a test needs, that rule is "not measured", and the run does not pass.
+
 ## How far to trust it
 
 - For the nine implementations in [the matrix](../docs/CONFORMANCE.md#the-matrix) that have a target written by hand, the

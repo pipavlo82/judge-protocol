@@ -3,10 +3,6 @@ pragma solidity ^0.8.20;
 
 import "forge-std/Test.sol";
 
-interface IERC20Balance {
-    function balanceOf(address) external view returns (uint256);
-}
-
 /// @notice ERC-8183 (Agentic Commerce) conformance: each SHALL rule of the draft's Specification section
 ///         (ethereum/ERCs, ERCS/erc-8183.md at a078cab) is one test, run unchanged against every implementation.
 ///         A target contract says how to call its escrow (its ABI) and how to read a job; the tests never assume
@@ -36,6 +32,8 @@ abstract contract ERC8183Conformance is Test {
     uint256 internal constant LIFETIME = 2 days; // longer than any minimum lifetime an implementation enforces
     bytes32 internal constant DELIVERABLE = keccak256("erc8183 conformance deliverable");
     bytes32 internal constant REASON = keccak256("erc8183 conformance reason");
+
+    string internal constant NO_LATER_PROVIDER = "a job cannot start without a provider here";
 
     address internal jobHook; // the hook a new job gets: none, unless a test or a target sets one
     bytes internal optParams; // what the calls pass as optParams: nothing, unless a test sets it
@@ -142,7 +140,15 @@ abstract contract ERC8183Conformance is Test {
     }
 
     function _bal(address who) internal view returns (uint256) {
-        return IERC20Balance(_token()).balanceOf(who);
+        return _holds(_token(), who);
+    }
+
+    /// Not a typed call: if one of those reverts, the test ends with the words of the contract it asked, and they could be the
+    /// ones Foundry takes for a skipped test. A test may end only in words of its own.
+    function _holds(address token, address who) internal view returns (uint256) {
+        (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSignature("balanceOf(address)", who));
+        require(ok && ret.length >= 32, "not measured: the payment token does not say what somebody holds");
+        return abi.decode(ret, (uint256));
     }
 
     function _fails(address actor, bytes memory data) internal returns (bool) {
@@ -180,7 +186,7 @@ abstract contract ERC8183Conformance is Test {
     /// setProvider: client only, only while Open, only while the provider is unset, never to zero.
     function test_setProvider_clientOnlyOnceAndNeverZero() public conformance {
         (bool ok, bytes memory ret) = _call(client, _createJobData(address(0), evaluator, block.timestamp + LIFETIME));
-        vm.skip(!ok); // "Provider MAY be zero at creation": not offered here, so setProvider does not apply
+        vm.skip(!ok, NO_LATER_PROVIDER); // "Provider MAY be zero at creation": not offered here, so setProvider does not apply
         uint256 jobId = abi.decode(ret, (uint256));
         assertTrue(_fails(stranger, _setProviderData(jobId, provider)), "a stranger set the provider");
         assertTrue(_fails(client, _setProviderData(jobId, address(0))), "the provider was set to zero");
@@ -192,7 +198,7 @@ abstract contract ERC8183Conformance is Test {
     /// fund: "SHALL revert if job.provider == address(0) (provider MUST be set before funding)".
     function test_fund_revertsWhileTheProviderIsUnset() public conformance {
         (bool ok, bytes memory ret) = _call(client, _createJobData(address(0), evaluator, block.timestamp + LIFETIME));
-        vm.skip(!ok);
+        vm.skip(!ok, NO_LATER_PROVIDER);
         uint256 jobId = abi.decode(ret, (uint256));
         _call(client, _setBudgetData(jobId, BUDGET)); // a client may set the budget; if this one may not, the job stays at 0
         _giveTokens(client, BUDGET);

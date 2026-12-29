@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, HOOKS, TARGETS } from "../../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, TARGETS, NOT_HERE, verdict } from "../../contracts/script/conformance-matrix.mjs";
 import { foundry, checkCommit, clean } from "../check.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -261,6 +261,23 @@ test("logs that the escrow or its token emits are not taken for what this tool l
   assert.doesNotMatch(r.out + r.err, /forged|another|a line of its own|::|##\[/);
   assert.match(r.out, /^Called as: createJob\(address,address,uint256,string,address\), setProvider/m);
   assert.deepEqual(Object.keys(measure("forging").forms), ["createJob", "setProvider", "setBudget", "fund", "submit", "complete", "reject", "claimRefund", "read"]);
+});
+
+test("a token that answers with Foundry's own word for a skipped test cannot wave a rule off, and its words are not printed", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.skipping]);
+  assert.equal(r.code, 2, r.out + r.err);
+  assert.match(r.out, /^ {2}\? {5}complete pays the provider.*\n +not measured: the payment token does not say what somebody holds$/m);
+  assert.doesNotMatch(r.out, /^ {2}n\/a/m);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.doesNotMatch(r.out + r.err, /forged|::error|SKIP/);
+});
+
+test("a skipped test counts as a rule that does not apply only for a reason of the suite's own", () => {
+  const suite = ["ERC8183Conformance", "ERC8183Hooks"].map((f) => readFileSync(join(root, "contracts/test/conformance", `${f}.sol`), "utf8")).join("");
+  const own = [...suite.matchAll(/(?:NO_LATER_PROVIDER = |_notApplicable\(|whyNot = )"(?!not measured: )([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(own)].sort(), [...NOT_HERE].sort());
+  assert.equal(verdict({ status: "Skipped", reason: "a job cannot start without a provider here" }), "n/a");
+  for (const reason of [undefined, null, "", "no", "the hook is not called here "]) assert.equal(verdict({ status: "Skipped", reason }), "not run", String(reason));
 });
 
 // The worst thing this tool could do is blame an escrow for an RPC that gave out halfway.

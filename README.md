@@ -320,7 +320,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   criteria-registration gating and withdraw auth. Five came from the pre-deployment review (see ARCHITECTURE.md): renouncing ownership
   is disabled, ownership needs acceptance, and criteria can be bound only for this judge's jobs,
   never while paused, and cleared only by the owner.
-- ✅ **36/36 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
+- ✅ **38/38 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
   vendored implementations give the published results from their address alone, and an escrow it cannot call, or an RPC that
   fails halfway, is reported as not measured and never as a broken rule.
 - ✅ **Live on Arc mainnet** (see above). Ten fork tests run JudgeEvaluator against the live escrow

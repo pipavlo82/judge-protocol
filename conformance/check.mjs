@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync 
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, HOOKS, verdict } from "../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, NOT_HERE, verdict } from "../contracts/script/conformance-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOCS = "https://github.com/vijaygopalbalasa/judge-protocol/blob/master/docs/CONFORMANCE.md";
@@ -139,6 +139,8 @@ function runForge(s, chainId, block) {
 
 // What test_forms logs, in the shape it has to have.
 const CALL = /^[A-Za-z]+\([a-z0-9,]*\)$/;
+// Why the hook tests cannot tell whether an escrow has hooks, in their own words.
+const NO_TELLING = ["not measured: createJob refuses the hook of the test", "not measured: no job gets through with the hook of the test"];
 const LEARNED = {
   createJob: CALL, setProvider: /^$|^[A-Za-z]+\([a-z0-9,]*\)$/, setBudget: CALL, fund: CALL, submit: CALL, complete: CALL, reject: CALL,
   claimRefund: CALL, read: CALL, token: /^0x[0-9a-fA-F]{40}$/, hook: /^(none|needed)$/, refundDelay: /^(never|\d+)$/,
@@ -165,6 +167,7 @@ function read(results, s) {
     const said = verdict(results[`${test}()`]);
     const r = { test, rule: text, level, result: said.startsWith("FAIL") ? "fail" : said };
     if (r.result === "fail") r.why = clean(said.slice("FAIL: ".length), s.rpc);
+    if (r.why?.startsWith("not measured: ")) Object.assign(r, { result: "not measured", why: r.why.slice("not measured: ".length) });
     if (r.result === "not run") Object.assign(r, { result: "not measured", why: "forge did not run it" });
     // A job may start without a provider here, but no known form of setProvider works: a gap in this tool, or a broken rule.
     // It cannot tell, so it does not say "broken".
@@ -173,7 +176,8 @@ function read(results, s) {
     return r;
   };
   // The first hook test applies to every escrow that has hooks. If it was skipped, all of them were, for the same reason.
-  const noHooks = s.hooks && results["test_hooks_aJobWithoutAHookWorks()"]?.status === "Skipped" ? String(results["test_hooks_aJobWithoutAHookWorks()"].reason) : "";
+  const first = results["test_hooks_aJobWithoutAHookWorks()"];
+  const noHooks = s.hooks && first?.status === "Skipped" && [...NOT_HERE, ...NO_TELLING].includes(first.reason) ? first.reason : "";
   const rules = [...RULES.map((r) => rule(r[2])(r)), ...(s.hooks && !noHooks ? HOOKS.map(rule("HOOKS")) : []), ...(s.proposed ? PROPOSED.map(rule("PROPOSED")) : [])];
   const count = (level) => {
     const of = rules.filter((r) => r.level === level && r.result !== "n/a" && r.result !== "not measured");
