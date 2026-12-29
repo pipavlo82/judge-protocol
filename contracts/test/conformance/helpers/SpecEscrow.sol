@@ -169,8 +169,8 @@ contract SpecEscrow is ReentrancyGuard {
 
 /// @notice The same escrow with one rule the draft does not have, as proposed on Ethereum Magicians (t/27902, post 516):
 ///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. The same goes for what
-///         can still happen to a Funded job: submit (our addition, in ethereum/ERCs#2439 since d8bbfe7) and reject (asked for
-///         there by achemperety). It still passes every test of the draft's own rules, so all of it can be added without
+///         can still happen to a Funded job: submit (our addition, in ethereum/ERCs#2439 since d8bbfe7) and reject (achemperety's,
+///         there since 9c6e8dd). It still passes every test of the draft's own rules, so all of it can be added without
 ///         breaking any of them.
 contract SpecEscrowSettleBy is SpecEscrow {
     error SettlementClosed();

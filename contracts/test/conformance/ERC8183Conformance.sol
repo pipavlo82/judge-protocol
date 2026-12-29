@@ -537,8 +537,8 @@ abstract contract ERC8183Conformance is Test {
         assertTrue(_fails(provider, _submitData(jobId, DELIVERABLE)), "work was accepted although the refund was open");
     }
 
-    /// Asked for by achemperety in ethereum/ERCs#2439: reject of a Funded job has to stop there too. The client gets the same
-    /// money back either way, but the order of two transactions decides whether the job's record says Rejected or Expired.
+    /// achemperety's, and in ethereum/ERCs#2439 since 9c6e8dd: reject of a Funded job has to stop there too. The client gets the
+    /// same money back either way, but the order of two transactions decides whether the record says Rejected or Expired.
     function test_proposed_reject_ofAFundedJobRevertsFromExpiredAt() public proposed {
         uint256 jobId = _funded();
         uint256 expiredAt = _job(jobId).expiredAt;
@@ -548,6 +548,34 @@ abstract contract ERC8183Conformance is Test {
         vm.revertToState(start);
         vm.warp(expiredAt);
         assertTrue(_fails(evaluator, _rejectData(jobId, REASON)), "a job without work was rejected although the refund was open");
+    }
+
+    /// In ethereum/ERCs#2439 since 9c6e8dd: "If it is later than job.expiredAt, the contract SHALL expose it as
+    /// settleBy(uint256 jobId) view returns (uint256); otherwise it MAY." With one name to ask, an evaluator knows when to stop
+    /// on any escrow: at that time, or at expiredAt where nothing answers. The time is "fixed when the job is created", so the
+    /// answer may not change afterwards. An answer that is wrong is worse than none.
+    function test_proposed_settleBy_saysWhenTheRefundOpensIfLater() public proposed {
+        uint256 jobId = _open();
+        (bool answered, uint256 atCreation) = _askSettleBy(jobId);
+        _must(provider, _setBudgetData(jobId, BUDGET), "setBudget by the provider");
+        _giveTokens(client, BUDGET);
+        _must(client, _fundData(jobId, BUDGET), "fund by the client");
+        _must(provider, _submitData(jobId, DELIVERABLE), "submit by the provider");
+
+        uint256 opens = _settleBy(jobId);
+        (bool answers, uint256 at) = _askSettleBy(jobId);
+        if (!answers) {
+            assertTrue(opens <= _job(jobId).expiredAt, "the refund opens later than expiredAt, and no settleBy(jobId) says when");
+            return;
+        }
+        assertTrue(at == opens, "settleBy(jobId) is not when the refund opens");
+        assertTrue(answered && atCreation == at, "settleBy(jobId) changed after the job was created");
+    }
+
+    function _askSettleBy(uint256 jobId) private view returns (bool answers, uint256 at) {
+        (bool ok, bytes memory ret) = _escrow().staticcall(abi.encodeWithSignature("settleBy(uint256)", jobId));
+        answers = ok && ret.length == 32;
+        if (answers) at = abi.decode(ret, (uint256));
     }
 
     // ───────────── log reading ─────────────

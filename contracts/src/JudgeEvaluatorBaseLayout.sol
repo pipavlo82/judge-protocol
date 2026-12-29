@@ -237,16 +237,15 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     }
 
     function _resolve(Verdict calldata v, address signer) internal {
-        (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 settleBy) = _jobState(v.jobId);
+        (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 refundOpens) = _jobState(v.jobId);
 
         // 3. Job must be awaiting evaluation and must name THIS contract as its
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (evaluator != address(this)) revert JobNotSubmitted();
-        // From settleBy on (expiredAt plus the period this escrow keeps for the evaluator) the escrow refunds the client,
-        // and it would still accept a verdict too. A verdict settles strictly before that, so a job is never decided by
-        // which of two transactions lands first.
-        if (block.timestamp >= settleBy) revert SettlementClosed();
+        // From here on the escrow refunds the client, and it may still accept a verdict too. A verdict settles strictly
+        // before that, so a job is never decided by which of two transactions lands first.
+        if (block.timestamp >= _settleBy(v.jobId, refundOpens)) revert SettlementClosed();
         // Unreachable against an escrow that moves the job out of Submitted in the same call (as
         // Circle's and the reference escrow do): the status check above fires first. Kept as a guard
         // for an escrow that does not.
@@ -285,6 +284,16 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
             rejectedCount++;
             acp.reject(v.jobId, v.evidenceHash, "");
         }
+    }
+
+    /// @dev When a verdict on this job stops counting. ethereum/ERCs#2439 has an escrow whose refund of submitted work opens
+    ///      later than expiredAt say so in settleBy(jobId). `earliest` is what holds without such an answer; the rule knows
+    ///      no earlier time, so an answer before it does not count.
+    function _settleBy(uint256 jobId, uint256 earliest) internal view returns (uint256) {
+        (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("settleBy(uint256)", jobId));
+        if (!ok || ret.length != 32) return earliest;
+        uint256 answer = abi.decode(ret, (uint256));
+        return answer > earliest ? answer : earliest;
     }
 
     function _hashVerdict(Verdict calldata v) internal pure returns (bytes32) {
@@ -408,7 +417,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     function _jobState(uint256 jobId)
         internal
         view
-        returns (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 settleBy)
+        returns (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 refundOpens)
     {
         (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("getJob(uint256)", jobId));
         if (!ok) revert UnreadableJob();

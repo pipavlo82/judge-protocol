@@ -205,11 +205,10 @@ contract ConformanceReferencePR2144Narrowed is ReferenceShapes {
     }
 }
 
-/// @notice The reference implementation as proposed in ethereum/ERCs PR #2439 at ba3ec88 (vendored under ./reference, CC0):
-///         the published reference, except that submit, and complete and reject of submitted work, revert from expiredAt on.
-///         Expected: every test of that rule but the last, which was asked for after that commit, and the same four departures
-///         from the draft as the published reference. Runs only with ERC8183_CONFORMANCE=1 like the other measured
-///         implementations.
+/// @notice The reference implementation as proposed in ethereum/ERCs PR #2439 at 9c6e8dd (vendored under ./reference, CC0):
+///         the published reference, except that submit, complete, and reject of a Funded or Submitted job revert from
+///         expiredAt on. Expected: every test of that rule, and the same four departures from the draft as the published
+///         reference. Runs only with ERC8183_CONFORMANCE=1 like the other measured implementations.
 contract ConformanceReferencePR2439 is ReferenceShapes {
     MockUSDC internal usdc;
     address internal escrow;

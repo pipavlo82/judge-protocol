@@ -60,17 +60,6 @@ contract AnyEscrowSpecWithFee is AnyEscrowOnALocalOne {
     }
 }
 
-/// @notice The same with the proposed deadline, which it passes as well.
-contract AnyEscrowSpecSettleBy is AnyEscrowOnALocalOne {
-    function _deploy(address usdc) internal override returns (address) {
-        return address(new SpecEscrowSettleBy(IERC20(usdc), makeAddr("treasury"), 0));
-    }
-
-    function _proposedEnabled() internal pure override returns (bool) {
-        return true;
-    }
-}
-
 /// @notice Every call written another way, and another Job struct: it follows the draft, so it has to pass as well.
 contract AnyEscrowTerse is AnyEscrowOnALocalOne {
     function _deploy(address usdc) internal override returns (address) {

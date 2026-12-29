@@ -7,6 +7,7 @@ import "../src/JudgeEvaluator.sol";
 import "../src/JudgeEvaluatorBaseLayout.sol";
 import "../src/mocks/MockUSDC.sol";
 import "./conformance/reference/AgenticCommerce.sol";
+import "./conformance/helpers/SettleByEscrows.sol";
 import "./conformance/vendor/erc8183-base-contracts/ERC8183.sol";
 
 /// @notice One settlement deadline. Neither the draft ERC-8183 text nor its published code puts a time limit on
@@ -301,9 +302,27 @@ contract SettlementDeadlineBaseLayoutTest is Test {
         judge.relay(v, sig);
     }
 
+    /// ethereum/ERCs#2439 would have this escrow name that time as settleBy(jobId). Where it does, the answer is used, whatever
+    /// the period is called.
+    function test_deadline_isTheTimeTheEscrowNames() public {
+        uint256 jobId = _submitted();
+        vm.mockCallRevert(address(escrow), abi.encodeWithSignature("EVALUATION_GRACE_PERIOD()"), "");
+        vm.mockCall(address(escrow), abi.encodeWithSignature("settleBy(uint256)", jobId), abi.encode(refundOpens));
+        uint256 start = vm.snapshotState();
+        vm.warp(refundOpens - 1);
+        (JudgeEvaluatorBaseLayout.Verdict memory v, bytes memory sig) = _signed(jobId, true);
+        judge.relay(v, sig);
+        assertEq(_status(jobId), uint8(ERC8183.JobStatus.Completed));
+        vm.revertToState(start);
+        vm.warp(refundOpens);
+        (v, sig) = _signed(jobId, true);
+        vm.expectRevert(SETTLEMENT_CLOSED);
+        judge.relay(v, sig);
+    }
+
     function testFuzz_deadline_atAnySecondExactlyOneSideCanSettle(uint256 t, bool pass) public {
         uint256 jobId = _submitted();
-        t = bound(t, block.timestamp, refundOpens + 365 days);
+        t = bound(t, expiredAt - 2 hours, refundOpens + 2 hours);
         vm.warp(t);
         (JudgeEvaluatorBaseLayout.Verdict memory v, bytes memory sig) = _signed(jobId, pass);
         uint256 snap = vm.snapshotState();
@@ -313,5 +332,126 @@ contract SettlementDeadlineBaseLayoutTest is Test {
         (bool refundSettles,) = address(escrow).call(abi.encodeCall(escrow.claimRefund, (jobId)));
         assertTrue(verdictSettles || refundSettles, "nobody can settle the job");
         assertFalse(verdictSettles && refundSettles, "both sides can settle the job");
+    }
+}
+
+/// @notice The same deadline on an escrow that gives its evaluator longer than expiredAt and says until when:
+///         settleBy(jobId), the view ethereum/ERCs#2439 asks for since 9c6e8dd. JudgeEvaluator asks for it, so one evaluator
+///         serves both kinds of escrow, and it stops at expiredAt where there is no answer.
+contract SettlementDeadlineSettleByTest is Test {
+    bytes4 constant SETTLEMENT_CLOSED = bytes4(keccak256("SettlementClosed()"));
+    uint256 constant BUDGET = 5_000_000;
+
+    MockUSDC usdc;
+    SpecEscrow escrow;
+    JudgeEvaluator judge;
+
+    uint256 signerKey = 0xA11CE;
+    address client = makeAddr("client");
+    address provider = makeAddr("provider");
+    uint256 expiredAt;
+    uint256 refundOpens;
+
+    function setUp() public {
+        vm.warp(1_800_000_000);
+        usdc = new MockUSDC();
+        expiredAt = block.timestamp + 1 days;
+        refundOpens = expiredAt + 1 hours;
+        _on(new LaterAndSaysSo(IERC20(address(usdc))));
+    }
+
+    function _on(SpecEscrow escrow_) internal {
+        escrow = escrow_;
+        address[] memory signers = new address[](1);
+        signers[0] = vm.addr(signerKey);
+        judge = new JudgeEvaluator(address(escrow), makeAddr("guardian"), signers);
+        usdc.mint(client, 100e6);
+        vm.prank(client);
+        usdc.approve(address(escrow), type(uint256).max);
+    }
+
+    function _submitted() internal returns (uint256 jobId) {
+        vm.startPrank(client);
+        jobId = escrow.createJob(provider, address(judge), expiredAt, "job", address(0));
+        escrow.setBudget(jobId, BUDGET, "");
+        escrow.fund(jobId, BUDGET, "");
+        vm.stopPrank();
+        vm.prank(provider);
+        escrow.submit(jobId, keccak256("deliverable"), "");
+    }
+
+    /// Relays a verdict signed now. True if it settled the job.
+    function _rule(uint256 jobId, bool pass) internal returns (bool settled, bytes4 why) {
+        JudgeEvaluator.Verdict memory v = JudgeEvaluator.Verdict({jobId: jobId, criteriaHash: keccak256("criteria"),
+            deliverable: keccak256("deliverable"), score: pass ? 100 : 20, threshold: 100, pass: pass,
+            evidenceHash: keccak256("evidence"), timestamp: uint64(block.timestamp)});
+        bytes32 structHash = keccak256(abi.encode(judge.VERDICT_TYPEHASH(), v.jobId, v.criteriaHash, v.deliverable, v.score,
+            v.threshold, v.pass, v.evidenceHash, v.timestamp));
+        (uint8 vv, bytes32 r, bytes32 s) = vm.sign(signerKey, keccak256(abi.encodePacked("\x19\x01", judge.DOMAIN_SEPARATOR(), structHash)));
+        bytes memory ret;
+        (settled, ret) = address(judge).call(abi.encodeCall(judge.relay, (v, abi.encodePacked(r, s, vv))));
+        if (!settled) why = bytes4(ret);
+    }
+
+    function _status(uint256 jobId) internal view returns (uint8) {
+        return uint8(escrow.getJob(jobId).status);
+    }
+
+    /// A verdict settles at `last`, and one second later it is refused.
+    function _assertTheLastSecondIs(uint256 last) internal {
+        uint256 jobId = _submitted();
+        uint256 start = vm.snapshotState();
+        vm.warp(last);
+        (bool settled,) = _rule(jobId, true);
+        assertTrue(settled, "a verdict was refused in time");
+        assertEq(usdc.balanceOf(provider), BUDGET);
+        vm.revertToState(start);
+        vm.warp(last + 1);
+        bytes4 why;
+        (settled, why) = _rule(jobId, true);
+        assertFalse(settled, "a verdict settled too late");
+        assertEq(why, SETTLEMENT_CLOSED);
+        vm.revertToState(start);
+    }
+
+    function test_deadline_aVerdictSettlesUntilTheTimeTheEscrowNames() public {
+        _assertTheLastSecondIs(refundOpens - 1);
+    }
+
+    function test_deadline_aNoSettlesInThatHourToo() public {
+        uint256 jobId = _submitted();
+        vm.warp(expiredAt);
+        (bool settled,) = _rule(jobId, false);
+        assertTrue(settled, "a no was refused in time");
+        assertEq(_status(jobId), uint8(IACP.JobStatus.Rejected));
+        assertEq(usdc.balanceOf(client), 100e6, "the client got the budget back");
+    }
+
+    function testFuzz_deadline_atAnySecondExactlyOneSideCanSettle(uint256 t, bool pass) public {
+        uint256 jobId = _submitted();
+        // Two hours around the hour in question. Over a whole year 256 tries would hardly ever land in it.
+        vm.warp(bound(t, expiredAt - 2 hours, refundOpens + 2 hours));
+        uint256 start = vm.snapshotState();
+        (bool verdictSettles,) = _rule(jobId, pass);
+        vm.revertToState(start);
+        vm.prank(client);
+        (bool refundSettles,) = address(escrow).call(abi.encodeCall(escrow.claimRefund, (jobId)));
+        assertTrue(verdictSettles || refundSettles, "nobody can settle the job");
+        assertFalse(verdictSettles && refundSettles, "both sides can settle the job");
+    }
+
+    /// It cannot know about an hour nobody told it of. Stopping early costs the provider that hour, never the client's refund.
+    function test_deadline_isExpiredAtWhereTheEscrowDoesNotSay() public {
+        _on(new LaterAndSilent(IERC20(address(usdc))));
+        _assertTheLastSecondIs(expiredAt - 1);
+    }
+
+    /// settleBy is expiredAt or later. An earlier answer, or one that is not a single number, does not count.
+    function test_deadline_isExpiredAtWhereTheAnswerMakesNoSense() public {
+        bytes[4] memory answers = [abi.encode(uint256(0)), abi.encode(expiredAt - 1), bytes(""), abi.encode(refundOpens, refundOpens)];
+        for (uint256 i = 0; i < answers.length; i++) {
+            vm.mockCall(address(escrow), abi.encodeWithSignature("settleBy(uint256)"), answers[i]);
+            _assertTheLastSecondIs(expiredAt - 1);
+        }
     }
 }
