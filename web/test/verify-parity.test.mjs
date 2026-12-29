@@ -7,6 +7,7 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeChain } from './helpers/fake-chain.mjs';
 import { synthJob, dataUri, service, keccak256 } from './helpers/synth.mjs';
+import { cpuMs } from '../../judge-service/test/helpers/cpu-ms.js';
 
 const app = await import('../app.js');
 const { verifyJob, outcome } = app;
@@ -280,6 +281,18 @@ test('whole words: the verifier uses the same pinned Unicode 17.0.0 table as the
   assert.deepEqual(web.WORD_RANGES, judge.WORD_RANGES);
   for (const text of ['pay \u{10940}USDC now', 'Paid in USDC\u{0378}', 'x_USDC', '\u{1D7D8}USDC', 'USDC', 'caf\u00e9USDC', 'USDC\u{11F04}']) {
     assert.equal(app.hasWholeWord(text, 'USDC'), hasWholeWord(text, 'USDC'), JSON.stringify(text));
+    for (const term of ['USDC', '', 'U', '\u{10940}', 'Paid in', ' ']) assert.equal(app.wholeWordsIn(text)(term), hasWholeWord(text, term), JSON.stringify({ text, term }));
+  }
+});
+
+test('whole words: a term that matches everywhere and counts nowhere does not hang the verifier', async () => {
+  for (const [what, text, all] of [
+    ['1 to 256 letters', 'a'.repeat(1_000_000), Array.from({ length: 256 }, (_, i) => 'a'.repeat(i + 1))],
+    ['more than one word', 'x' + '-a'.repeat(500_000), ['-a'.repeat(64)]],
+  ]) {
+    const criteria = { checks: Array(64).fill({ kind: 'contains', params: { all, wholeWords: true } }) };
+    const ms = await cpuMs(async () => assert.equal((await app.runChecks(criteria, new TextEncoder().encode(text))).score, 0, what));
+    assert.ok(ms < 1500, `${what}, in all 64 checks: took ${ms} ms`);
   }
 });
 

@@ -461,6 +461,37 @@ export function hasWholeWord(text, term) {
   return false;
 }
 
+// Mirror of the judge's search for many terms on one text (judge-service/src/checkers/index.js).
+/** The words of a text: its runs of word characters, each as long as it goes. */
+function wordsOf(text) {
+  const words = new Set();
+  let start = -1;
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i);
+    if (!isWordCodePoint(cp)) {
+      if (start !== -1) words.add(text.slice(start, i));
+      start = -1;
+    } else if (start === -1) start = i;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  if (start !== -1) words.add(text.slice(start));
+  return words;
+}
+const isOneWord = (term) => term !== '' && [...term].every((c) => isWordCodePoint(c.codePointAt(0)));
+
+/**
+ * hasWholeWord for many terms on one text, with each different term answered once. A term that is one word is looked up among
+ * the text's own words: searched for instead, "a" in "aaaa..." would match, and be refused, at every position.
+ */
+export function wholeWordsIn(text) {
+  const answers = new Map();
+  let words;
+  return (term) => {
+    if (!answers.has(term)) answers.set(term, isOneWord(term) ? (words ??= wordsOf(text)).has(term) : hasWholeWord(text, term));
+    return answers.get(term);
+  };
+}
+
 const CHECKERS = {
   checksum: async (p, d) => {
     const actual = await sha256Hex(d.bytes);
@@ -482,7 +513,7 @@ const CHECKERS = {
   },
   contains: (p, d) => {
     const terms = p.all || [];
-    const found = p.wholeWords === true ? (t) => hasWholeWord(d.text, t) : (t) => d.text.includes(t);
+    const found = p.wholeWords === true ? (d.wholeWords ??= wholeWordsIn(d.text)) : (t) => d.text.includes(t);
     const missing = terms.filter((t) => !found(t));
     return { pass: missing.length === 0, detail: missing.length ? `missing terms: ${missing.join(', ')}` : `all ${terms.length} terms present${p.wholeWords === true ? ' as whole words' : ''}` };
   },
