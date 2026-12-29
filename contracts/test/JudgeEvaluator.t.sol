@@ -491,14 +491,56 @@ contract JudgeEvaluatorTest is Test {
             signerKey = key;
             bytes memory own = _sign(v);
             signerKey = honest;
-            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
             judge.relay(v, own);
             vm.prank(party);
-            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
             judge.submitVerdict(v, own);
             // The same verdict from a judge who has no part in the job settles it.
             judge.relay(v, _sign(v));
             assertEq(judge.getVerdict(jobId).evidenceHash, EVIDENCE);
         }
+    }
+
+    /// Nor may a party decide what the verdict is held to: a client with a judge key could bind other criteria, or void an
+    /// honest yes again and again until its refund opens. The owner is held to it as well.
+    function test_aPartyCannotBindCriteriaOrVoidVerdictsOnItsOwnJob() public {
+        judge.setSigner(provider, true);
+        judge.setSigner(client, true);
+        uint256 funded = _funded(provider);
+        uint256 ofTheOwner = _funded(address(this));
+        uint256 submitted = _toSubmitted();
+        address[2] memory parties = [provider, client];
+        for (uint256 i = 0; i < 2; i++) {
+            vm.startPrank(parties[i]);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.registerCriteria(funded, CRITERIA);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.supersede(submitted);
+            vm.stopPrank();
+        }
+        vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+        judge.registerCriteria(ofTheOwner, CRITERIA);
+        vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+        judge.supersede(ofTheOwner);
+        assertEq(judge.jobCriteria(funded), bytes32(0));
+        assertEq(judge.verdictFloor(submitted), 0);
+
+        // A judge with no part in the job still can, and so can the owner.
+        vm.startPrank(signer);
+        judge.registerCriteria(funded, CRITERIA);
+        judge.supersede(submitted);
+        vm.stopPrank();
+        judge.supersede(submitted);
+        assertEq(judge.verdictFloor(submitted), block.timestamp);
+    }
+
+    function _funded(address by) private returns (uint256 jobId) {
+        vm.prank(client);
+        jobId = acp.createJob(by, address(judge), block.timestamp + 1 days, "job", address(0));
+        vm.prank(by);
+        acp.setBudget(jobId, BUDGET, "");
+        vm.prank(client);
+        acp.fund(jobId, "");
     }
 }

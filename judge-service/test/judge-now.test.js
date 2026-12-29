@@ -116,7 +116,7 @@ test("judgeNow reports an abstention (with its reason) instead of guessing", asy
 });
 
 // The evaluators deployed so far pay on any verdict their signer signed, so the judge keeps its own key out of jobs it
-// has a part in. The contracts in this repository refuse such a verdict too (SignerIsParty).
+// has a part in. The contracts in this repository refuse such a verdict too (PartyToTheJob).
 test("the judge never rules on a job its own key is a party to, and asks nobody to pay for one", async () => {
   const { rulingPrecheck } = await import("../src/judge-now.js");
   for (const [id, party] of [[55, "client"], [56, "provider"]]) {

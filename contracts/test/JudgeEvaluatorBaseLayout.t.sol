@@ -244,10 +244,32 @@ contract JudgeEvaluatorBaseLayoutTest is Test {
             signerKey = key;
             bytes memory own = _sign(v);
             signerKey = honest;
-            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
             judge.relay(v, own);
             judge.relay(v, _sign(v));
             assertEq(judge.getVerdict(jobId).evidenceHash, EVIDENCE);
         }
+    }
+
+    /// As in JudgeEvaluator.t.sol: a party neither binds criteria nor voids verdicts on its own job.
+    function test_aPartyCannotBindCriteriaOrVoidVerdictsOnItsOwnJob() public {
+        judge.setSigner(provider, true);
+        judge.setSigner(client, true);
+        uint256 funded = _funded(address(judge));
+        uint256 submitted = _funded(address(judge));
+        _submit(submitted);
+        address[2] memory parties = [provider, client];
+        for (uint256 i = 0; i < 2; i++) {
+            vm.startPrank(parties[i]);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.registerCriteria(funded, CRITERIA);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.supersede(submitted);
+            vm.stopPrank();
+        }
+        vm.startPrank(signer);
+        judge.registerCriteria(funded, CRITERIA);
+        judge.supersede(submitted);
+        assertEq(judge.verdictFloor(submitted), block.timestamp);
     }
 }

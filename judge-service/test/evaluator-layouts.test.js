@@ -25,6 +25,8 @@ function undo(s) {
     ["        BaseJob memory job = _readJob(jobId);", "        IACP.Job memory job = acp.getJob(jobId);"],
     ["        if (job.status >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();", "        if (uint8(job.status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();"],
     ["        BaseJob memory job = _readJob(v.jobId);", "        IACP.Job memory job = acp.getJob(v.jobId);"],
+    ["        _notAParty(_readJob(jobId), msg.sender);", "        _notAParty(acp.getJob(jobId), msg.sender);"],
+    ["    function _notAParty(BaseJob memory job, address who)", "    function _notAParty(IACP.Job memory job, address who)"],
     ["        if (job.status != uint8(IACP.JobStatus.Submitted)) revert JobNotSubmitted();", "        if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();"],
     ["        if (!paused && _readJob(jobId).status >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();",
      "        if (!paused && uint8(acp.getJob(jobId).status) >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();"],
@@ -46,6 +48,6 @@ test("JudgeEvaluatorBaseLayout differs from JudgeEvaluator only in how it reads 
 });
 
 test("the original JudgeEvaluator still reads the published 9-field layout", () => {
-  assert.equal(original.split("acp.getJob(").length - 1, 3);
+  assert.equal(original.split("acp.getJob(").length - 1, 4);
   assert.ok(!original.includes("_readJob"));
 });

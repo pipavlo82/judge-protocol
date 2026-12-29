@@ -793,10 +793,30 @@ contract JudgeArbitratorTest is Test {
             JudgeArbitrator.Ruling memory r = _ruling(jobId, i == 0);
             r.issuedAt = uint64(vm.getBlockTimestamp()); // via-IR keeps the block.timestamp from before the warp
             bytes memory own = _sign(key, r);
-            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
             arb.resolve(r, own);
             arb.resolve(r, _sign(SIGNER_PK, r)); // from a judge who has no part in the bounty
             assertTrue(_meta(jobId).resolved);
         }
+    }
+
+    /// As in JudgeEvaluator.t.sol: a party does not void rulings on its own dispute.
+    function test_aPartyCannotVoidRulingsOnItsOwnBounty() public {
+        vm.startPrank(judgeOwner);
+        arb.addSigner(worker);
+        arb.addSigner(poster);
+        vm.stopPrank();
+        vm.warp(vm.getBlockTimestamp() + arb.SIGNER_DELAY());
+        uint256 jobId = _disputedBounty(adapter);
+        address[2] memory parties = [worker, poster];
+        for (uint256 i = 0; i < 2; i++) {
+            vm.prank(parties[i]);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            arb.supersede(jobId);
+        }
+        assertEq(arb.rulingFloor(jobId), 0);
+        vm.prank(signer);
+        arb.supersede(jobId);
+        assertEq(arb.rulingFloor(jobId), vm.getBlockTimestamp());
     }
 }

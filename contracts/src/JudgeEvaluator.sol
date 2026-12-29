@@ -122,7 +122,7 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
     error SupersededVerdict();
     error PauseRequired();
     error SettlementClosed();
-    error SignerIsParty();
+    error PartyToTheJob();
 
     /*//////////////////////////////////////////////////////////////
                               MODIFIERS
@@ -182,6 +182,7 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
         if (jobCriteria[jobId] != bytes32(0)) revert AlreadyRegistered();
         IACP.Job memory job = acp.getJob(jobId);
         if (job.evaluator != address(this)) revert NotThisJudge();
+        _notAParty(job, msg.sender);
         if (uint8(job.status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();
         jobCriteria[jobId] = criteriaHash;
         emit CriteriaRegistered(jobId, criteriaHash);
@@ -237,8 +238,7 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (job.evaluator != address(this)) revert JobNotSubmitted();
-        // Nobody judges their own job, not even with a key on the list.
-        if (signer == job.provider || signer == job.client) revert SignerIsParty();
+        _notAParty(job, signer);
         // From here on the escrow refunds the client, and it may still accept a verdict too. A verdict settles strictly
         // before that, so a job is never decided by which of two transactions lands first.
         if (block.timestamp >= _settleBy(v.jobId, job.expiredAt)) revert SettlementClosed();
@@ -326,11 +326,18 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
 
     /// @notice A signer (or the owner) voids every verdict for `jobId` signed up to now, before signing a corrected
     ///         one, so a superseded verdict cannot be relayed later (Olympix 5.1.3). Only a verdict with a later
-    ///         timestamp can then settle the job. A rogue signer gains nothing here it does not already have.
+    ///         timestamp can then settle the job. A party to the job cannot, or it could void an
+    ///         honest verdict until the refund opens. A rogue signer gains nothing here it does not already have.
     function supersede(uint256 jobId) external {
         if (!isSigner[msg.sender] && msg.sender != owner()) revert NotSigner();
+        _notAParty(acp.getJob(jobId), msg.sender);
         verdictFloor[jobId] = uint64(block.timestamp);
         emit VerdictsSuperseded(jobId, uint64(block.timestamp));
+    }
+
+    /// @dev Nobody decides anything about their own job, not even with a key on the list.
+    function _notAParty(IACP.Job memory job, address who) internal pure {
+        if (who == job.provider || who == job.client) revert PartyToTheJob();
     }
 
     /// @notice Disabled: without an owner no signer could ever be rotated or revoked again. Ownership moves

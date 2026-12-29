@@ -515,4 +515,25 @@ contract JudgeDeterministicPolicyTest is Test {
             router.settle(jobId, _evidence(v, signerKey)); // from a judge who has no part in the job
         }
     }
+
+    /// As in JudgeEvaluator.t.sol: a party neither binds criteria nor voids verdicts on its own job.
+    function test_aPartyCannotBindCriteriaOrVoidVerdictsOnItsOwnJob() public {
+        policy.setSigner(provider, true);
+        policy.setSigner(client, true);
+        uint256 submitted = _submittedJob();
+        uint256 open = _openRegisteredJob();
+        address[2] memory parties = [provider, client];
+        for (uint256 i = 0; i < 2; i++) {
+            vm.startPrank(parties[i]);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            policy.registerCriteria(open, CRITERIA);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            policy.supersede(submitted);
+            vm.stopPrank();
+        }
+        vm.startPrank(signer);
+        policy.registerCriteria(open, CRITERIA);
+        policy.supersede(submitted);
+        assertEq(policy.verdictFloor(submitted), block.timestamp);
+    }
 }

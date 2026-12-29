@@ -46,8 +46,8 @@ list, and there is no dispute.
 
 On the first run, on 2026-12-30, check 12 failed. A signer key that also belonged to the job's provider could approve the
 provider's own work and be paid, and none of our ten checks looks at that. The contracts in this repository now refuse a verdict
-signed by the job's client or provider. The evaluators deployed on Arc are older and do not, so our hosted judge never signs for
-a job its own key has a part in. No contract can see that a signer holds a second wallet. That is what recomputing a verdict is
+signed by the job's client or provider, and neither of them can bind criteria to that job or void a verdict on it. The evaluators
+deployed on Arc are older and allow all three, so our hosted judge never signs for a job its own key has a part in. No contract can see that a signer holds a second wallet. That is what recomputing a verdict is
 for.
 
 ## Why the deadline is the evaluator's to hold

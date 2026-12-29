@@ -274,7 +274,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         808 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         812 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -309,9 +309,9 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **808/808 contract tests** (`cd contracts && forge test`): 120 for the two evaluators (Arc's, and
-  `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 61 for the arbitrator,
-  64 for the ERC-8004 hook, 69 for the BNB Chain policy and router, and 452 for the ERC-8183 conformance
+- ✅ **812/812 contract tests** (`cd contracts && forge test`): 122 for the two evaluators (Arc's, and
+  `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 62 for the arbitrator,
+  64 for the ERC-8004 hook, 70 for the BNB Chain policy and router, and 452 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
   settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
   implementation pays the evaluator fee only on completion. 242 of the 452 are the same rules run on seven escrows of which
@@ -388,7 +388,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 808/808, plus 43 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 812/812, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 374/374
@@ -435,8 +435,9 @@ chunks to stay inside RPC limits.
 - **One deadline.** ERC-8183 escrows still accept a verdict after the refund has opened, so whichever
   transaction lands first would decide who is paid. The evaluators in this repository settle nothing from
   that moment on, and the service stops 30 seconds earlier ([docs/CONFORMANCE.md](docs/CONFORMANCE.md)).
-- **Nobody judges their own job.** The contracts here refuse a verdict signed by the job's client or provider, and the
-  service never signs one. A signer with a second wallet gets around that, which is why anyone can recompute a verdict.
+- **Nobody judges their own job.** The contracts here refuse a verdict signed by the job's client or provider, and neither
+  can bind criteria to that job or void a verdict on it. The service never signs one. A signer with a second wallet gets
+  around that, which is why anyone can recompute a verdict.
 - All outbound fetches pass an SSRF denylist + timeout + size cap. Reentrancy-guarded,
   SafeERC20, checks-effects-interactions throughout.
 
