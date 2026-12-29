@@ -39,7 +39,7 @@ money: [what each difference means](../docs/CONFORMANCE.md#what-each-difference-
 | `--token 0x...` | The token it pays in. Needed only if the escrow does not say, or knows more than one. |
 | `--block N` | Measure at this block instead of the newest one. |
 | `--hooks` | Also run 19 tests of the draft's [optional hooks](../docs/CONFORMANCE.md#hooks-optional-in-the-draft), for an escrow that has them. They never count towards the 29. |
-| `--proposed` | Also run seven tests of [a deadline for submitted work](../docs/CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work). The draft does not have that rule, so they never count towards the 29. |
+| `--proposed` | Also run eight tests of [a deadline for submitted work](../docs/CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work). The draft does not have that rule, so they never count towards the 29. |
 | `--json` | Print the result as JSON. |
 
 | Exit code | Meaning |

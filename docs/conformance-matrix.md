@@ -1,6 +1,6 @@
-Measured 2026-12-29 on forks of Arc testnet (block 79862615), Arc mainnet (block 38895078), Base (block 76751714) and BSC (block 142161241).
+Measured 2026-12-29 on forks of Arc testnet (block 79883189), Arc mainnet (block 38915708), Base (block 76803285) and BSC (block 142184146).
 
-| Rule | Level | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 |
+| Rule | Level | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 (ba3ec88) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | createJob opens an Open job with client = caller | SHALL | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | createJob reverts if the evaluator is zero | SHALL | pass | pass | pass | pass | FAIL: a zero evaluator was accepted | pass | pass | pass | pass | pass |
@@ -38,7 +38,7 @@ Measured 2026-12-29 on forks of Arc testnet (block 79862615), Arc mainnet (block
 
 An escrow without hooks follows the draft, so these never count towards the 29. "stated" marks what the draft says without a SHALL, MUST or SHOULD. n/a: G2 Jobs has no hooks, and where the hook is not called there is no data to read.
 
-| Rule | Level | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 |
+| Rule | Level | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 (ba3ec88) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | setProvider: the hook is called before and after it | SHALL | FAIL: the hook is not called | FAIL: the hook is not called | FAIL: the hook is not called | n/a | FAIL: the hook is not called | pass | FAIL: the hook is not called | FAIL: the hook is not called | FAIL: the hook is not called | FAIL: the hook is not called |
 | setBudget: the hook is called before and after it | SHALL | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pass |
@@ -62,9 +62,9 @@ An escrow without hooks follows the draft, so these never count towards the 29. 
 
 ## Proposed, not in the draft: one deadline for submitted work
 
-From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516). A failure here is not a departure from the draft, which has no such rule.
+From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516) and [ethereum/ERCs#2439](https://github.com/ethereum/ERCs/pull/2439). A failure here is not a departure from the draft, which has no such rule.
 
-| Rule | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 |
+| Rule | ERC reference code | Circle, Arc testnet | ArcBounty, Arc mainnet | G2 Jobs, Arc mainnet | Virtuals V3, Base | BNB Chain, BSC | ERC reference code as proposed in ethereum/ERCs#2144 | the same PR narrowed to the expectedBudget check (56c28eb) | erc-8183/base-contracts at 142e669 | ERC reference code as proposed in ethereum/ERCs#2439 (ba3ec88) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | settleBy is | expiredAt | expiredAt | expiredAt | submission + review window | expiredAt + 15 minutes | expiredAt | expiredAt | expiredAt | expiredAt + 1 hour | expiredAt |
 | complete works one second before settleBy | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
@@ -73,4 +73,5 @@ From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc
 | claimRefund of submitted work reverts one second before settleBy | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | claimRefund of submitted work succeeds at settleBy | pass | pass | pass | FAIL: claimRefund of submitted work at settleBy reverts | pass | pass | pass | pass | pass | pass |
 | complete and claimRefund in one block at settleBy: either order ends the same way | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | pass | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | FAIL: the order of two transactions decided who was paid | pass |
-| submit reverts at expiredAt (our addition, not in that post) | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | pass | pass | pass | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | pass | FAIL: work was accepted although the refund was open |
+| submit reverts at expiredAt (our addition, in ethereum/ERCs#2439 since d8bbfe7) | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | pass | pass | pass | FAIL: work was accepted although the refund was open | FAIL: work was accepted although the refund was open | pass | pass |
+| reject of a Funded job reverts at expiredAt (asked for in ethereum/ERCs#2439 on 2026-12-29) | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open | FAIL: a job without work was rejected although the refund was open |

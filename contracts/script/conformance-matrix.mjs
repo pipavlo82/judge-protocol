@@ -25,7 +25,7 @@ export const TARGETS = [
   ["ConformanceReferencePR2144", "ERC reference code as proposed in ethereum/ERCs#2144", null],
   ["ConformanceReferencePR2144Narrowed", "the same PR narrowed to the expectedBudget check (56c28eb)", null],
   ["ConformanceBaseContracts142e669", "erc-8183/base-contracts at 142e669", null],
-  ["ConformanceReferencePR2439", "ERC reference code as proposed in ethereum/ERCs#2439", null],
+  ["ConformanceReferencePR2439", "ERC reference code as proposed in ethereum/ERCs#2439 (ba3ec88)", null],
 ];
 
 // Each test, the rule it checks (quoted or paraphrased from the Specification section) and whether it is a SHALL.
@@ -85,7 +85,8 @@ export const HOOKS = [
   ["test_should_hooks_theirGasIsLimited", "hook calls have a gas limit", "SHOULD"],
 ];
 
-// Not in the draft: one deadline for submitted work, proposed on Ethereum Magicians (t/27902, post 516).
+// Not in the draft: one deadline for submitted work, proposed on Ethereum Magicians (t/27902, post 516) and in
+// ethereum/ERCs#2439.
 export const PROPOSED = [
   ["test_proposed_complete_worksUntilSettleBy", "complete works one second before settleBy"],
   ["test_proposed_complete_revertsFromSettleBy", "complete reverts at settleBy"],
@@ -93,7 +94,8 @@ export const PROPOSED = [
   ["test_proposed_claimRefund_revertsBeforeSettleBy", "claimRefund of submitted work reverts one second before settleBy"],
   ["test_proposed_claimRefund_opensAtSettleBy", "claimRefund of submitted work succeeds at settleBy"],
   ["test_proposed_oneBlock_theOrderDoesNotDecideWhoIsPaid", "complete and claimRefund in one block at settleBy: either order ends the same way"],
-  ["test_proposed_submit_revertsFromExpiredAt", "submit reverts at expiredAt (our addition, not in that post)"],
+  ["test_proposed_submit_revertsFromExpiredAt", "submit reverts at expiredAt (our addition, in ethereum/ERCs#2439 since d8bbfe7)"],
+  ["test_proposed_reject_ofAFundedJobRevertsFromExpiredAt", "reject of a Funded job reverts at expiredAt (asked for in ethereum/ERCs#2439 on 2026-12-29)"],
 ];
 
 // Where each target keeps the evaluator's deadline (_settleBy in its test contract).
@@ -171,7 +173,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const r of hookRows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));
 
   console.log("\n## Proposed, not in the draft: one deadline for submitted work\n");
-  console.log("From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516). A failure here is not a departure from the draft, which has no such rule.\n");
+  console.log("From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516) and [ethereum/ERCs#2439](https://github.com/ethereum/ERCs/pull/2439). A failure here is not a departure from the draft, which has no such rule.\n");
   const proposedHead = ["Rule", ...TARGETS.map(([, label]) => label)];
   console.log(line(proposedHead));
   console.log(line(proposedHead.map(() => "---")));

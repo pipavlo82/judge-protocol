@@ -5,9 +5,9 @@ import "forge-std/Test.sol";
 import "../../src/mocks/MockUSDC.sol";
 import "./helpers/SpecEscrow.sol";
 
-/// @notice Why submit needs a time limit once verdicts have one. ethereum/ERCs#2439 (at 01307a18) ends the verdict on
-///         submitted work at settleBy, which is expiredAt or a later time, and gives submit no limit. A Funded job can be
-///         refunded from expiredAt on. So with a later settleBy both submit and claimRefund work at expiredAt, and the one
+/// @notice Why submit needs a time limit once verdicts have one. The first version of ethereum/ERCs#2439 (01307a18) ended the
+///         verdict on submitted work at settleBy, which is expiredAt or a later time, and gave submit no limit; it has one
+///         since d8bbfe7. A Funded job can be refunded from expiredAt on. So with a later settleBy both submit and claimRefund work at expiredAt, and the one
 ///         that lands first decides who gets the money. The escrow under test follows that text, settleBy one hour later.
 contract SubmitAfterExpiryTest is Test {
     uint256 internal constant BUDGET = 5e6;

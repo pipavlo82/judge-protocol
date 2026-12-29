@@ -30,15 +30,18 @@ Measured on 2026-12-29.
   contracts and a real published proof. It never judges against the provider, so its only "no" is `forfeit`, which the
   provider alone can call to give a job up. `forfeit` works after the refund has opened. The client gets the whole budget
   back either way, but the job is then recorded as Rejected and not as Expired, and the provider chooses which. That
-  matters only to someone who reads job outcomes as a provider's history.
+  matters only to someone who reads job outcomes as a provider's history. achemperety closed this the same day: in the
+  project's repository `forfeit` stops at `expiredAt`, all ten checks pass, and
+  [they run in its CI](https://github.com/achemperety/exactzk-zk-inference-escrow/commit/f17cd796fbc202555a7e18f3315f2a7d1c6b045a).
+  The deployed v3.2 keeps the old behaviour until the next deployment.
 
 A failed check is a difference worth knowing about, not by itself a vulnerability.
 
 ## Why the deadline is the evaluator's to hold
 
-The draft opens `claimRefund` at `expiredAt` and gives `complete` and `reject` no time limit, and
-[none of the eight implementations measured](CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work)
-stops a late `complete`. The checks of a late yes and a late no are traces E4 and G4 from Ethereum Magicians, by
+The draft opens `claimRefund` at `expiredAt` and gives `complete` and `reject` no time limit. A late `complete` still pays on
+[all nine implementations measured](CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work) that do not have
+the limit proposed in ethereum/ERCs#2439. The checks of a late yes and a late no are traces E4 and G4 from Ethereum Magicians, by
 [ThoughtProof](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/517) and
 [babyblueviper1](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/525), who point out that an evaluator has to
 pass both: with a late no, the balances alone look right.
@@ -61,7 +64,7 @@ ERC8183_CONFORMANCE=1 ARC_MAINNET_RPC=https://rpc.mainnet.arc.io BASE_SEPOLIA_RP
 ## In your own project
 
 ```bash
-forge install vijaygopalbalasa/judge-protocol@conformance-v1
+forge install vijaygopalbalasa/judge-protocol@conformance-v1.1
 ```
 
 Two lines in `foundry.toml` tell its files, and no others, where their OpenZeppelin is:
