@@ -4,6 +4,7 @@
 // towards the first. Forks use public RPC endpoints unless ARC_TESTNET_RPC, ARC_MAINNET_RPC, BASE_RPC or BSC_RPC are set. Read-only: nothing is
 // sent to any chain; every job is created on a local fork.
 //   node script/conformance-matrix.mjs > ../docs/conformance-matrix.md
+// To repeat an older run, give the heights it printed: BASE_RPC_BLOCK=76803285 and so on, with endpoints that still serve that state.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +12,7 @@ const RPC = {
   ARC_TESTNET_RPC: process.env.ARC_TESTNET_RPC || "https://rpc.testnet.arc.io",
   ARC_MAINNET_RPC: process.env.ARC_MAINNET_RPC || "https://rpc.mainnet.arc.io",
   BASE_RPC: process.env.BASE_RPC || "https://mainnet.base.org",
-  BSC_RPC: process.env.BSC_RPC || "https://bsc-dataseed.bnbchain.org",
+  BSC_RPC: process.env.BSC_RPC || "https://bnb-mainnet.g.alchemy.com/public", // bsc-dataseed drops a block's state within minutes
 };
 
 // The targets, in column order, with what each one is and the chain it was read from.
@@ -22,6 +23,7 @@ export const TARGETS = [
   ["ConformanceG2JobsArcMainnet", "G2 Jobs, Arc mainnet", "ARC_MAINNET_RPC"],
   ["ConformanceVirtualsBase", "Virtuals V3, Base", "BASE_RPC"],
   ["ConformanceBnbChain", "BNB Chain, BSC", "BSC_RPC"],
+  ["ConformanceArlBase", "ARL Protocol, Base", "BASE_RPC"],
   ["ConformanceReferencePR2144", "ERC reference code as proposed in ethereum/ERCs#2144", null],
   ["ConformanceReferencePR2144Narrowed", "the same PR narrowed to the expectedBudget check (56c28eb)", null],
   ["ConformanceBaseContracts142e669", "erc-8183/base-contracts at 142e669", null],
@@ -100,23 +102,57 @@ export const PROPOSED = [
 ];
 
 // Where each target keeps the evaluator's deadline (_settleBy in its test contract).
-export const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt", "expiredAt + 1 hour", "expiredAt"];
+export const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt", "expiredAt", "expiredAt + 1 hour", "expiredAt"];
 
-function runForge() {
-  const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1", ERC8183_HOOKS: "1" };
+/** The results in what `forge test --json` prints. When an RPC fails, forge puts log lines of its own before them. */
+export function resultsIn(out, err = "") {
+  const line = out.split("\n").find((l) => l.startsWith("{"));
+  if (!line) throw new Error(`forge did not run the tests: ${(err || out).trim().slice(0, 600)}`);
+  return JSON.parse(line);
+}
+
+function runForge(forks) {
+  const env = { ...process.env, ...forks, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1", ERC8183_HOOKS: "1" };
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   let out;
+  let err = "";
   try {
-    out = execFileSync("forge", ["test", "--match-path", "test/conformance/*", "--json"], { cwd, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    out = execFileSync("forge", ["test", "--match-path", "test/conformance/*", "--json"], { cwd, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   } catch (e) {
-    out = e.stdout; // forge exits non-zero when any test fails; failures are the data here
+    out = e.stdout ?? ""; // forge exits non-zero when any test fails; failures are the data here
+    err = e.stderr || e.message;
   }
-  return JSON.parse(out);
+  return resultsIn(out, err);
 }
 
 async function blockOf(url) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }) });
   return Number(BigInt((await res.json()).result));
+}
+
+/** The block each network is forked at, chosen before the run, so that the page names the blocks that were measured. Set
+ *  <name>_BLOCK (say BASE_RPC_BLOCK) to repeat an older run. A network whose height cannot be read is left out, and its
+ *  targets say "not run". Pavlo Tvardovskyi found, reviewing PR #46, that the heights used to be read after the run. */
+export async function pinForks(rpc, env = process.env, newest = blockOf) {
+  const forks = {};
+  const blocks = {};
+  for (const [name, url] of Object.entries(rpc)) {
+    const key = `${name}_BLOCK`;
+    let height = env[key];
+    if (height === undefined) {
+      try {
+        height = await newest(url);
+      } catch {
+        forks[name] = "";
+        blocks[name] = "unknown";
+        continue;
+      }
+    }
+    if (!/^[1-9][0-9]*$/.test(String(height)) || !Number.isSafeInteger(Number(height))) throw new Error(`${key}: ${JSON.stringify(height)} is not a block number`);
+    forks[name] = url;
+    forks[key] = blocks[name] = String(height);
+  }
+  return { forks, blocks };
 }
 
 // Why a test of the suite skips itself because its rule does not apply, in its own words.
@@ -128,10 +164,13 @@ export const NOT_HERE = [
   "the hook is stored and never called: a kernel without hooks, which the draft allows",
 ];
 
+// What forge says when the RPC fails it. The test it was in then ends as a failure, whatever the escrow does.
+export const RPC_FAILED = /database error|failed to get (account|storage|block|full block|transaction)|could not instantiate forked environment/i;
+
 /** What a test's result says: "pass", "n/a", "not run", or "FAIL: " and what happened. A test that was skipped for any other reason
  *  than the suite's own did not check its rule, so it does not count as one that does not apply. */
 export function verdict(result) {
-  if (!result) return "not run";
+  if (!result || RPC_FAILED.test(result.reason ?? "")) return "not run";
   if (result.status === "Success") return "pass";
   if (result.status === "Skipped") return NOT_HERE.includes(result.reason) ? "n/a" : "not run";
   const reason = String(result.reason ?? "failed");
@@ -145,19 +184,21 @@ export function matrix(results) {
   const rows = RULES.map(([test, rule, level]) => [rule, level, ...TARGETS.map(([s]) => cell(s, test))]);
   const totals = TARGETS.map(([s]) => {
     const shall = RULES.filter(([, , l]) => l === "SHALL").map(([t]) => cell(s, t));
+    if (shall.includes("not run")) return "not measured"; // 0/29 would say that the escrow follows nothing
     return `${shall.filter((c) => c === "pass").length}/${shall.filter((c) => c !== "n/a").length}`;
   });
   const proposedRows = PROPOSED.map(([test, rule]) => [rule, ...TARGETS.map(([s]) => cell(s, test))]);
   const hookRows = HOOKS.map(([test, rule, level]) => [rule, level, ...TARGETS.map(([s]) => cell(s, test))]);
-  return { rows, proposedRows, hookRows, totals };
+  const unmeasured = TARGETS.filter(([s]) => [...RULES, ...PROPOSED, ...HOOKS].some(([test]) => cell(s, test) === "not run")).map(([, label]) => label);
+  return { rows, proposedRows, hookRows, totals, unmeasured };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const results = runForge();
-  const { rows, proposedRows, hookRows, totals } = matrix(results);
-  const blocks = {};
-  for (const [name, url] of Object.entries(RPC)) {
-    try { blocks[name] = await blockOf(url); } catch { blocks[name] = "unknown"; }
+  const { forks, blocks } = await pinForks(RPC);
+  const { rows, proposedRows, hookRows, totals, unmeasured } = matrix(runForge(forks));
+  if (unmeasured.length) {
+    console.error(`Not measured, or not all of it: ${unmeasured.join("; ")}. Do not publish this page, run it again.`);
+    process.exitCode = 2;
   }
   const head = ["Rule", "Level", ...TARGETS.map(([, label]) => label)];
   const line = (cells) => `| ${cells.join(" | ")} |`;
@@ -168,7 +209,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(line(["SHALL rules passed", "", ...totals]));
 
   console.log("\n## Hooks, optional in the draft\n");
-  console.log("An escrow without hooks follows the draft, so these never count towards the 29. \"stated\" marks what the draft says without a SHALL, MUST or SHOULD. n/a: G2 Jobs has no hooks, and where the hook is not called there is no data to read.\n");
+  console.log("An escrow without hooks follows the draft, so these never count towards the 29. \"stated\" marks what the draft says without a SHALL, MUST or SHOULD. n/a: G2 Jobs and ARL Protocol have no hooks, and where the hook is not called there is no data to read.\n");
   console.log(line(head));
   console.log(line(head.map(() => "---")));
   for (const r of hookRows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));

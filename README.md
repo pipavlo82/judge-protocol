@@ -37,7 +37,7 @@ testnet. An agent that pays for work can check that work before the escrow pays 
 **For escrow builders:** [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md) is an ERC-8183 conformance suite: each SHALL
 rule of the draft is a Foundry test, run on a fork against any deployment. Re-measured on 2026-12-29: the ERC's own
 reference code, Circle's Arc testnet escrow and ArcBounty's Arc mainnet escrow pass 25 of 29, G2 Jobs and BNB Chain's
-escrow 28 and Virtuals' AgenticCommerceV3 on Base 22, with what each difference means and which ones can move money. The reference
+escrow 28, Virtuals' AgenticCommerceV3 on Base 22 and ARL Protocol's escrow on Base all 29, with what each difference means and which ones can move money. The reference
 fix first proposed in ethereum/ERCs#2144 passes 29 of 29, and the PR narrowed to the expectedBudget check passes 26;
 the settlement deadline proposed in ethereum/ERCs#2439 passes all nine tests of that rule, and the PR's limit
 on `submit` came out of these tests;
@@ -298,7 +298,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         365 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         372 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -339,7 +339,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   USDC and ERC-8004 registries. It is not deployed on Avalanche yet. BNB Chain has an escrow of its own, and the same
   evaluator and hook work with it: three fork tests on BSC mainnet settle a pass and a reject there and write both to the
   chain's ERC-8004 registry ([docs/BNB.md](docs/BNB.md)). Not deployed there either.
-- ✅ **365/365 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+- ✅ **372/372 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
   30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
@@ -389,7 +389,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 cd contracts && git submodule update --init --recursive && forge test   # 793/793, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 365/365
+cd ../judge-service && npm install && npm test                          # 372/372
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js

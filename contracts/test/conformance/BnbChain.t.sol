@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "./AnyEscrow.sol";
+import "./PinnedFork.sol";
 
 /// @notice BNB Chain's ERC-8183 escrow on BSC mainnet (Sourcify exact, AgenticCommerceUpgradeable behind a proxy). Nothing
 ///         about it is written by hand here: AnyEscrow works its calls out. It takes no job without a hook, so the draft's
@@ -13,9 +14,7 @@ contract ConformanceBnbChain is AnyEscrow {
     }
 
     function _setUpTarget() internal override returns (bool) {
-        string memory rpc = vm.envOr("BSC_RPC", string(""));
-        if (bytes(rpc).length == 0) return false;
-        vm.createSelectFork(rpc);
+        if (!PinnedFork.select("BSC_RPC")) return false;
         assertEq(block.chainid, 56, "BSC_RPC serves another chain");
         _learn(address(0));
         return true;
