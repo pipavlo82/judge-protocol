@@ -24,6 +24,47 @@ jobs:
         working-directory: contracts
         run: forge test -vvv
 
+  conformance:
+    name: Conformance of any escrow (node, forge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: test
+        run: node --test conformance/test/check.test.mjs
+      # What conformance/README.md says about an escrow that is not deployed yet.
+      - name: Put an escrow on a local chain
+        id: local
+        working-directory: contracts
+        run: |
+          anvil --silent &
+          until cast chain-id --rpc-url http://127.0.0.1:8545 > /dev/null 2>&1; do sleep 0.2; done
+          forge script test/conformance/helpers/DeployLocalTargets.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --unlocked \
+            --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 | tee deployed.txt
+          grep -o 'spec=0x[0-9a-fA-F]*' deployed.txt | head -1 | sed 's/^spec=/escrow=/' >> "$GITHUB_OUTPUT"
+      - name: The action, on that escrow
+        id: action
+        uses: ./conformance
+        with:
+          escrow: ${{ steps.local.outputs.escrow }}
+          rpc-url: http://127.0.0.1:8545
+      - name: Its outputs
+        run: test "$MEASURED $PASSED/$OF [$FAILED] [$UNMEASURED]" = "true 29/29 [] []"
+        env:
+          MEASURED: ${{ steps.action.outputs.measured }}
+          PASSED: ${{ steps.action.outputs.passed }}
+          OF: ${{ steps.action.outputs.of }}
+          FAILED: ${{ steps.action.outputs.failed }}
+          UNMEASURED: ${{ steps.action.outputs.unmeasured }}
+
   service:
     name: Judge service (node)
     runs-on: ubuntu-latest

@@ -1,0 +1,308 @@
+// check.mjs against real contracts on a local chain. Needs Foundry (forge, anvil) and the contracts' submodules.
+//   node --test conformance/test/check.test.mjs
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, execFile, execFileSync, spawnSync } from "node:child_process";
+import http from "node:http";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { RULES, PROPOSED, TARGETS } from "../../contracts/script/conformance-matrix.mjs";
+import { foundry, checkCommit, clean } from "../check.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..", "..");
+const CHECK = join(here, "..", "check.mjs");
+const SENDER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"; // anvil's first account
+const port = 20000 + Math.floor(Math.random() * 20000);
+const RPC = `http://127.0.0.1:${port}`;
+const tmp = mkdtempSync(join(tmpdir(), "erc8183-check-"));
+
+let anvil;
+let at; // name -> address
+
+function check(args, env = {}) {
+  const r = spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: "", GITHUB_STEP_SUMMARY: "", ...env } });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+function measure(name, ...more) {
+  const r = check(["--rpc", RPC, "--escrow", at[name], "--json", ...more]);
+  return { code: r.code, ...JSON.parse(r.out) };
+}
+
+before(async () => {
+  anvil = spawn(foundry("anvil"), ["--port", String(port), "--silent"], { stdio: "ignore" });
+  for (let i = 0; ; i++) {
+    try {
+      await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' });
+      break;
+    } catch (e) {
+      if (i > 100) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  const out = execFileSync(foundry("forge"), ["script", "test/conformance/helpers/DeployLocalTargets.s.sol", "--rpc-url", RPC, "--broadcast", "--unlocked", "--sender", SENDER, "--json"], {
+    cwd: join(root, "contracts"), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, FOUNDRY_BROADCAST: join(tmp, "broadcast") },
+  });
+  const line = out.split("\n").find((l) => l.startsWith("{") && l.includes('"logs"'));
+  at = Object.fromEntries(JSON.parse(line).logs.map((l) => l.split("=")));
+});
+
+after(() => anvil?.kill());
+
+// The published table was measured with a target written by hand for each implementation.
+const published = readFileSync(join(root, "docs", "conformance-matrix.md"), "utf8").split("\n").filter((l) => l.startsWith("| ")).map((l) => l.slice(2, -2).split(" | "));
+const column = (suite) => TARGETS.findIndex(([s]) => s === suite);
+
+function expected(suite) {
+  const draft = published.filter((c) => c.length === TARGETS.length + 2);
+  const proposed = published.filter((c) => c.length === TARGETS.length + 1);
+  const cell = (rows, rule, offset) => rows.find((c) => c[0] === rule)[column(suite) + offset];
+  return Object.fromEntries([
+    ...RULES.map(([t, rule]) => [t, cell(draft, rule, 2)]),
+    ...PROPOSED.map(([t, rule]) => [t, cell(proposed, rule, 1)]),
+  ]);
+}
+
+const got = (r) => Object.fromEntries(r.rules.map((x) => [x.test, x.result === "fail" ? `FAIL: ${x.why}` : x.result]));
+
+for (const [name, suite, ...more] of [
+  ["published", "ConformanceReferenceImplementation"],
+  ["pr2144", "ConformanceReferencePR2144"],
+  ["pr2144Narrowed", "ConformanceReferencePR2144Narrowed"],
+  ["pr2439", "ConformanceReferencePR2439"],
+  ["baseContracts", "ConformanceBaseContracts142e669", "--token"],
+]) {
+  test(`${name}: from the address alone, the same results as the target written for it`, () => {
+    const r = measure(name, "--proposed", ...(more.length ? ["--token", at.token] : []));
+    assert.equal(r.measured, true, r.why);
+    assert.deepEqual(got(r), expected(suite));
+  });
+}
+
+test("an escrow that follows every rule: exit 0, and the count says so", () => {
+  const r = measure("spec");
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.shall, { passed: 29, of: 29 });
+  assert.equal(r.proposed, null, "the proposed rules are only counted when asked for");
+});
+
+test("an escrow that writes every call another way is measured too", () => {
+  const r = measure("terse");
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.shall, { passed: 29, of: 29 });
+  assert.equal(r.forms.complete, "complete(uint256,string)");
+  assert.equal(r.forms.read, "jobs(uint256)");
+  assert.equal(r.token.toLowerCase(), at.token.toLowerCase(), "found although no getter has a name it knows");
+});
+
+test("an escrow with two tokens: it names both and asks which, and measures once told", () => {
+  const r = measure("twoTokens");
+  assert.equal(r.code, 2);
+  assert.match(r.why, new RegExp(`more than one token.*${at.token}`, "i"));
+  assert.deepEqual(measure("twoTokens", "--token", at.token).shall, { passed: 29, of: 29 });
+});
+
+test("it says when submitted work becomes refundable", () => {
+  assert.equal(measure("spec").refundOfSubmittedWork, "from expiredAt");
+  assert.equal(measure("baseContracts", "--token", at.token).refundOfSubmittedWork, "3600 seconds after expiredAt");
+});
+
+const FOUR = ["test_setBudget_theClientMaySetIt", "test_fund_revertsWhenTheBudgetIsZero", "test_fund_revertsWhenTheBudgetIsNotTheExpectedOne", "test_submit_revertsUnlessFunded"];
+
+test("a broken rule: exit 1, with the rule, what happened and the name to accept it by", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.published]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /25 of 29/);
+  assert.match(r.out, /FAIL {2}fund reverts if the budget is zero/);
+  assert.match(r.out, /a zero-budget job was funded/);
+  for (const t of FOUR) assert.ok(r.out.includes(t), t);
+  assert.match(r.out, /not by itself a vulnerability/);
+});
+
+test("accepted rules do not fail the run, and are still counted as not followed", () => {
+  const r = measure("published", "--accept", FOUR.join(","));
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.shall, { passed: 25, of: 29 });
+  const three = measure("published", "--accept", FOUR.slice(0, 3).join(","));
+  assert.equal(three.code, 1, "the fourth is not accepted");
+});
+
+test("an accepted rule that passes is pointed out, so the list can shrink", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.spec, "--accept", FOUR[0]]);
+  assert.equal(r.code, 0);
+  assert.match(r.out, new RegExp(`${FOUR[0]}.*passes`));
+});
+
+test("a rule nobody knows cannot be accepted", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.spec, "--accept", "test_no_such_rule"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /test_no_such_rule/);
+});
+
+test("the proposed rules never decide the draft's count, and fail the run only when asked for", () => {
+  const without = measure("pr2144");
+  assert.equal(without.code, 0);
+  const with_ = measure("pr2144", "--proposed");
+  assert.equal(with_.code, 1);
+  assert.deepEqual(with_.shall, { passed: 29, of: 29 });
+  assert.deepEqual(with_.proposed, { passed: 3, of: 7 });
+});
+
+// ── not measured: never a list of broken rules ──
+
+for (const [what, address, says] of [
+  ["an address without a contract", () => "0x000000000000000000000000000000000000bEEF", /no contract at this address/],
+  ["a contract that is not an escrow", () => at.token, /which token it pays in/],
+  ["an escrow that takes only evaluators it knows", () => at.picky, /createJob by the client.*0x[0-9a-f]{8}/],
+  ["a paused escrow", () => at.paused, /createJob by the client.*Pausable: paused/],
+  ["a contract that accepts any call and does nothing", () => at.silent, /createJob by the client/],
+  ["an escrow whose states are numbered another way", () => at.shifted, /Open, Funded, Submitted, Completed as 0, 1, 2, 3/],
+]) {
+  test(`${what}: not measured, exit 2, no rule reported`, () => {
+    const r = check(["--rpc", RPC, "--escrow", address(), "--json"]);
+    assert.equal(r.code, 2, r.out + r.err);
+    const j = JSON.parse(r.out);
+    assert.equal(j.measured, false);
+    assert.match(j.why, says);
+    assert.equal(j.rules, undefined);
+    const text = check(["--rpc", RPC, "--escrow", address()]);
+    assert.equal(text.code, 2);
+    assert.doesNotMatch(text.out + text.err, /FAIL/);
+  });
+}
+
+test("a call this tool has no form for: that rule is left open, and the run does not pass until somebody accepts that", () => {
+  const rule = "test_setProvider_clientOnlyOnceAndNeverZero";
+  const r = measure("renamedCall");
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.shall, { passed: 28, of: 28 });
+  assert.equal(r.rules.find((x) => x.test === rule).result, "not measured");
+  const text = check(["--rpc", RPC, "--escrow", at.renamedCall]);
+  assert.equal(text.code, 2);
+  assert.match(text.out, /28 of 28 SHALL rules followed, 1 not measured/);
+  assert.match(text.out, /no known form of setProvider works/);
+  assert.ok(text.out.includes(rule), "the name to accept it by");
+  assert.doesNotMatch(text.out, /FAIL/);
+  assert.equal(measure("renamedCall", "--accept", rule).code, 0);
+});
+
+test("text from a contract is printed as text: one line, no workflow commands, no markup", () => {
+  const summary = join(tmp, "talkative");
+  writeFileSync(summary, "");
+  const r = check(["--rpc", RPC, "--escrow", at.talkative], { GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 2);
+  const printed = r.out + r.err;
+  assert.match(printed, /forged error/, "what the contract said is still shown");
+  assert.equal(printed.trim().split("\n").length, 1);
+  for (const place of [printed, readFileSync(summary, "utf8")]) assert.doesNotMatch(place, /::error|##\[/);
+  assert.match(readFileSync(summary, "utf8"), /\n`[^`\n]*forged error[^`\n]*`\n$/, "in the summary it is a code span");
+});
+
+// The worst thing this tool could do is blame an escrow for an RPC that gave out halfway.
+test("an RPC that gives out during the run, whenever that is: not measured, never a broken rule", async () => {
+  let asked = 0, until = Infinity, cut = 0;
+  const proxy = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", async () => {
+      if (++asked > until) return res.writeHead(500).end("limited"); // a 429 fails the same way, after 7 seconds of retries
+      const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
+      res.writeHead(200, { "content-type": "application/json" }).end(await r.text());
+    });
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${proxy.address().port}/v2/my-secret-key-0123456789`;
+  const run = () => new Promise((done) => execFile(process.execPath, [CHECK, "--rpc", url, "--escrow", at.spec, "--json"], {
+    encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, FOUNDRY_NO_STORAGE_CACHING: "true" },
+  }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+  try {
+    assert.equal((await run()).code, 0, "the whole run through the proxy");
+    const all = asked;
+    for (const share of [0.05, 0.3, 0.6, 0.7, 0.8, 0.9, 0.98]) {
+      asked = 0;
+      until = Math.floor(all * share);
+      const r = await run();
+      // The tests share what they fetch, so one run asks a little more than the next: this one may have been done by then.
+      const refused = asked > until;
+      cut += refused;
+      assert.equal(r.code, refused ? 2 : 0, `${until} of about ${all} requests answered, ${asked} made: ${r.out}`);
+      assert.equal(JSON.parse(r.out).measured, !refused);
+      assert.doesNotMatch(r.out + r.err, /my-secret-key/);
+    }
+    assert.ok(cut >= 4, `only ${cut} runs were cut short`);
+  } finally {
+    proxy.close();
+  }
+});
+
+test("an RPC that answers nonsense: not measured, and not the exit code of a broken rule", async () => {
+  const odd = http.createServer((req, res) => res.writeHead(200, { "content-type": "application/json" }).end('{"jsonrpc":"2.0","id":1,"result":"zebra"}'));
+  await new Promise((r) => odd.listen(0, "127.0.0.1", r));
+  try {
+    const url = `http://127.0.0.1:${odd.address().port}`;
+    const r = await new Promise((done) => execFile(process.execPath, [CHECK, "--rpc", url, "--escrow", at.spec], { encoding: "utf8" }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+    assert.equal(r.code, 2, r.err);
+    assert.match(r.err, /^Not measured: /);
+  } finally {
+    odd.close();
+  }
+});
+
+test("--name=value works too, and a wrong argument is refused without repeating it: it may be the RPC address", () => {
+  assert.equal(check([`--rpc=${RPC}`, `--escrow=${at.spec}`]).code, 0);
+  for (const args of [["https://example.com/v2/my-secret-key"], ["--rcp=https://example.com/v2/my-secret-key"], ["--rcp", "https://example.com/v2/my-secret-key"]]) {
+    const r = check(args);
+    assert.equal(r.code, 2);
+    assert.match(r.err, /usage:/);
+    assert.doesNotMatch(r.out + r.err, /my-secret-key/);
+  }
+});
+
+test("the RPC address is taken out of outside words before they are cut to length, whole or in parts", () => {
+  const [inPath, inQuery, password] = ["p", "q", "w"].map((c) => c.repeat(20));
+  const rpc = `https://user:${password}@host.example/v2/${inPath}?key=${inQuery}`;
+  for (const said of [`${"x".repeat(590)} ${rpc}`, `no such key: ${inPath}`, `GET /v2/${inPath}?key=${inQuery}`, inQuery, password]) {
+    assert.doesNotMatch(clean(said, rpc), /pppp|qqqq|wwww/, said.slice(-60));
+  }
+  assert.equal(clean("the escrow says no", rpc), "the escrow says no");
+});
+
+test("forge-std is used only at the commit this was tested with", () => {
+  const dir = mkdtempSync(join(tmp, "other-"));
+  const git = (...a) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "x");
+  assert.throws(() => checkCommit(dir, "bf647bd6046f2f7da30d0c2bf435e5c76a780c1b"), /not the commit/);
+  checkCommit(dir, git("rev-parse", "HEAD").trim());
+});
+
+test("an RPC that does not answer: exit 2, and its address, which may hold a key, is not printed", () => {
+  const r = check(["--rpc", "http://127.0.0.1:1/v2/my-secret-key", "--escrow", at.spec]);
+  assert.equal(r.code, 2);
+  assert.doesNotMatch(r.out + r.err, /my-secret-key/);
+  assert.match(r.out + r.err, /RPC/);
+});
+
+test("wrong arguments: exit 2 and how to use it", () => {
+  for (const args of [[], ["--escrow", "0x12", "--rpc", RPC], ["--escrow", "0x000000000000000000000000000000000000bEEF"], ["--nonsense"]]) {
+    const r = check(args, { ERC8183_ESCROW: "", ERC8183_RPC: "" });
+    assert.equal(r.code, 2, args.join(" "));
+    assert.match(r.err, /usage/i);
+  }
+});
+
+test("in GitHub Actions: settings from the environment, a summary and outputs", () => {
+  const output = join(tmp, "output"), summary = join(tmp, "summary");
+  writeFileSync(output, "");
+  writeFileSync(summary, "");
+  const r = check([], { ERC8183_ESCROW: at.published, ERC8183_RPC: RPC, ERC8183_TOKEN: "", ERC8183_BLOCK: "", ERC8183_ACCEPT: `${FOUR.slice(0, 2).join(", ")}\n${FOUR.slice(2).join("\n")}`, ERC8183_PROPOSED: "false", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(readFileSync(output, "utf8"), `measured=true\npassed=25\nof=29\nfailed=${FOUR.join(",")}\nunmeasured=\n`);
+  const md = readFileSync(summary, "utf8");
+  assert.match(md, /25 of 29/);
+  assert.match(md, /\| fund reverts if the budget is zero \| not followed, accepted: `a zero-budget job was funded` \|/);
+});

@@ -58,9 +58,52 @@ ERC8183_CONFORMANCE=1 ARC_MAINNET_RPC=https://rpc.mainnet.arc.io BASE_SEPOLIA_RP
   forge test --match-path 'test/evaluator/*'      # the deployed evaluators too; the FAILs above are expected
 ```
 
+## In your own project
+
+```bash
+forge install vijaygopalbalasa/judge-protocol@conformance-v1
+```
+
+Two lines in `foundry.toml` tell its files, and no others, where their OpenZeppelin is:
+
+```toml
+remappings = [
+  "lib/judge-protocol/:@openzeppelin/contracts/=lib/judge-protocol/contracts/lib/openzeppelin-contracts/contracts/",
+  "lib/judge-protocol/:@openzeppelin/contracts-upgradeable/=lib/judge-protocol/contracts/lib/openzeppelin-contracts-upgradeable/contracts/",
+]
+```
+
+This is all of it for an evaluator whose owner says yes or no:
+
+```solidity
+import "judge-protocol/test/evaluator/ERC8183EvaluatorProfile.sol";
+import {Judge, IJobs} from "../src/Judge.sol"; // yours
+
+contract JudgeProfile is ERC8183EvaluatorProfile {
+    Judge private judge;
+
+    function _setUpTarget() internal override returns (bool) {
+        _deployEscrow();
+        judge = new Judge(IJobs(address(escrow)));
+        return true;
+    }
+
+    function _evaluator() internal view override returns (address) { return address(judge); }
+    function _agree(uint256 jobId) internal override {}
+    function _yes(uint256 jobId) internal override { try judge.rule(jobId, true) {} catch {} }
+    function _no(uint256 jobId) internal override { try judge.rule(jobId, false) {} catch {} }
+    function _forgedYes(uint256 jobId) internal override { vm.prank(stranger); try judge.rule(jobId, true) {} catch {} }
+    function _moveTheBar(uint256 jobId) internal override {}
+}
+```
+
+An evaluator this simple passes 6 of the 10. It settles after the refund has opened, yes or no, so the order of two transactions
+decides who is paid, and the fee it earns stays locked in it.
+
 ## Add your evaluator
 
-Write a contract in `contracts/test/evaluator/EvaluatorProfile.t.sol` that inherits `ERC8183EvaluatorProfile` and says:
+Write a contract that inherits `ERC8183EvaluatorProfile`, in your project or in
+`contracts/test/evaluator/EvaluatorProfile.t.sol`, and says:
 
 | Function | What it does |
 | --- | --- |
@@ -74,7 +117,7 @@ Write a contract in `contracts/test/evaluator/EvaluatorProfile.t.sol` that inher
 | `_settleBy` | when the refund opens, if that is later than `expiredAt` |
 
 These must not revert when the evaluator refuses: the checks look at the job and the balances, not at reverts. `JudgeProfile`
-and `EvaluatorProfileProofEvaluator8183` in that file are examples to copy.
+and `EvaluatorProfileProofEvaluator8183` in `EvaluatorProfile.t.sol` are examples to copy.
 
 ## Limits
 

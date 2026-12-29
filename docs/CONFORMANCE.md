@@ -129,6 +129,15 @@ To check an evaluator contract, yours or another, see the [evaluator profile](EV
 
 ## Run it
 
+**On an escrow of your own:** one command with its address, or a GitHub Action. Nothing to write first:
+[conformance/README.md](../conformance/README.md).
+
+```bash
+node conformance/check.mjs --escrow 0x0747EEf0706327138c69792bF28Cd525089e4583 --rpc https://rpc.testnet.arc.io
+```
+
+**The whole matrix:**
+
 ```bash
 cd contracts
 forge test --match-path 'test/conformance/*'                    # the suite's own check (always runs)
@@ -143,8 +152,11 @@ failing rule never breaks the build. The seven `test_proposed_*` tests also need
 
 ## Add an implementation
 
-Write a contract in `contracts/test/conformance/Targets.t.sol` that inherits the closest existing shape:
+Try [the address alone](../conformance/README.md) first. If the answer is "not measured", or for a column in the matrix, write a
+contract in `contracts/test/conformance/Targets.t.sol` that inherits the closest existing shape:
 
+- `AnyEscrow`: works out the calls by itself. If only one of them has a form it does not know, override that list, for
+  example `_setBudgetForms`.
 - `ReferenceShapes`: the reference code's calls (`fund(jobId, optParams)`, a 9-field `getJob`). Override `_fundData` if
   your `fund` takes `expectedBudget`.
 - `ArcFork`: a deployment on Arc paid in Arc USDC; give it the RPC variable, the chain id and the escrow address.
