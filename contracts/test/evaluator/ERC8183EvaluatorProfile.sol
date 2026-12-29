@@ -15,7 +15,8 @@ abstract contract ERC8183EvaluatorProfile is Test {
     AgenticCommerce internal escrow;
     MockUSDC internal usdc;
     bool internal ready;
-    uint256 internal heldBefore;
+    uint256 internal heldBefore; // by the evaluator
+    uint256 internal escrowHeldBefore;
 
     address internal client = makeAddr("profile-client");
     address internal provider = makeAddr("profile-provider");
@@ -42,6 +43,12 @@ abstract contract ERC8183EvaluatorProfile is Test {
     /// How the evaluator's own fee leaves it. Nothing to do where the evaluator passes the fee on by itself.
     function _collectFee() internal virtual {}
 
+    /// What a completed job leaves the provider: the budget less the platform's and the evaluator's fee, as the ERC's
+    /// reference escrow publishes them. An escrow that charges in another way overrides this.
+    function _providerShare(uint256) internal view virtual returns (uint256) {
+        return BUDGET - BUDGET * escrow.platformFeeBP() / 10_000 - BUDGET * escrow.evaluatorFeeBP() / 10_000;
+    }
+
     function _hasNo() internal pure virtual returns (bool) {
         return true;
     }
@@ -60,7 +67,9 @@ abstract contract ERC8183EvaluatorProfile is Test {
 
     function setUp() public {
         ready = _setUpTarget();
-        if (ready) heldBefore = usdc.balanceOf(_evaluator());
+        if (!ready) return;
+        heldBefore = usdc.balanceOf(_evaluator());
+        escrowHeldBefore = usdc.balanceOf(address(escrow));
     }
 
     modifier onTarget() {
@@ -113,15 +122,13 @@ abstract contract ERC8183EvaluatorProfile is Test {
         assertEq(_status(jobId), uint8(expected), why);
     }
 
-    /// Completed, with the whole budget at the provider and, as its fee, at the evaluator.
+    /// Completed, with at least the provider's share at the provider and nothing of the budget left in the escrow. Where the
+    /// fees go is open: a platform may take one, and an evaluator may pass its own on in the same call, even to the provider.
     function _assertPaid(uint256 jobId, string memory why) internal view {
         _assertStatus(jobId, AgenticCommerce.JobStatus.Completed, why);
         assertEq(usdc.balanceOf(client), 0, "the client got money back on a paid job");
-        assertEq(
-            usdc.balanceOf(provider) + usdc.balanceOf(_evaluator()) - heldBefore,
-            BUDGET,
-            "part of the budget is missing"
-        );
+        assertGe(usdc.balanceOf(provider), _providerShare(jobId), "the provider did not get its share of the budget");
+        assertEq(usdc.balanceOf(address(escrow)), escrowHeldBefore, "part of the budget is still in the escrow");
     }
 
     function _assertRefunded(uint256 jobId, AgenticCommerce.JobStatus expected, string memory why) internal view {

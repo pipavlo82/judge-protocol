@@ -80,11 +80,21 @@ abstract contract JudgeProfile is ERC8183EvaluatorProfile {
 
 /// @notice The evaluator in this repository. Runs on every plain `forge test`: it must pass every check.
 contract EvaluatorProfileJudge is JudgeProfile {
-    function _setUpTarget() internal override returns (bool) {
+    function _setUpTarget() internal virtual override returns (bool) {
         _deployEscrow();
         address[] memory signers = new address[](1);
         signers[0] = vm.addr(SIGNER_KEY);
         judge = new JudgeEvaluator(address(escrow), makeAddr("guardian"), signers);
+        return true;
+    }
+}
+
+/// @notice The same evaluator on an escrow whose platform takes 2% as well. Pavlo Tvardovskyi (pipavlo82) found that an
+///         earlier version of these checks failed six jobs there that were paid in full.
+contract EvaluatorProfileJudgeWithAPlatformFee is EvaluatorProfileJudge {
+    function _setUpTarget() internal override returns (bool) {
+        super._setUpTarget();
+        escrow.setPlatformFee(200, makeAddr("platform"));
         return true;
     }
 }
@@ -326,5 +336,35 @@ contract EvaluatorProfileCatchesPlantedBugs is ERC8183EvaluatorProfile {
 
     function test_planted_nothingIsCaughtInACorrectEvaluator() public {
         assertEq(_caught(PlantedEvaluator.Bug.None), "");
+    }
+
+    /// Also found by Pavlo Tvardovskyi: where the fee ends up is the evaluator's business, as long as it does not stay stuck.
+    function test_planted_nothingIsCaughtWhenTheFeeGoesOnAtOnce() public {
+        assertEq(_caught(PlantedEvaluator.Bug.NoneAndTheFeeGoesOnAtOnce), "");
+    }
+
+    /// ProofEvaluator8183 hands its fee to the provider, who then has more than the escrow paid it.
+    function test_planted_nothingIsCaughtWhenTheProviderGetsTheFee() public {
+        assertEq(_caught(PlantedEvaluator.Bug.NoneAndTheProviderGetsTheFee), "");
+    }
+
+    /// A provider paid one unit short, or one unit left in the escrow, is not a paid job.
+    function test_planted_aMissingUnitIsCaught() public {
+        uint256 jobId = _delivered();
+        _yes(jobId);
+        this.assertPaid(jobId);
+        uint256 paid = vm.snapshotState();
+        vm.prank(provider);
+        usdc.transfer(stranger, 1);
+        vm.expectRevert();
+        this.assertPaid(jobId);
+        vm.revertToState(paid);
+        usdc.mint(address(escrow), 1);
+        vm.expectRevert();
+        this.assertPaid(jobId);
+    }
+
+    function assertPaid(uint256 jobId) external view {
+        _assertPaid(jobId, "not paid");
     }
 }
