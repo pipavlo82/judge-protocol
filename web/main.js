@@ -88,13 +88,14 @@ set($('#limits'), [el('strong', { text: 'Honest limits. ' }), el('span', { text:
 }
 
 /* ----------------------------- network labels ----------------------------- */
-// The header tag, the footer's funds note and the lines about where the data comes from follow the network the page
-// reads. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
+// The tab title, the header tag, the footer's funds note and the lines about where the data comes from follow the network
+// the page reads. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
 if (ABOUT.escrow) {
   set($('#escrow-name'), [el('span', { text: ABOUT.escrow })]);
   set($('#chain-path'), [el('span', { text: `(this view reads ${CFG.directRpc} straight from your browser, with no relay)` })]);
   set($('#relay-note'), []);
 }
+document.title = `Judge Protocol: verifiable verdicts for ERC-8183 agent escrow on ${CFG.label}`;
 set($('#net-tag'), [el('span', { text: `${CFG.label.toUpperCase()} · CHAIN ${CFG.chainId}` })]);
 set($('#funds-note'), [el('span', { text: ABOUT.funds })]);
 

@@ -50,6 +50,7 @@ test('the mainnet view names the escrow and the RPC it really reads', () => {
   assert.match($('#escrow-name').textContent, /ArcBounty/);
   assert.match($('#chain-path').textContent, /rpc\.mainnet\.arc\.io/);
   assert.match($('#net-tag').textContent, /^ARC MAINNET · CHAIN 5042$/);
+  assert.match(globalThis.document.title, /on Arc mainnet$/, 'the browser tab');
   assert.match($('#funds-note').textContent, /^Arc mainnet, read straight from Arc's public RPC\./);
 });
 

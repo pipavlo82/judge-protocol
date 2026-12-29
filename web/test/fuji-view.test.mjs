@@ -43,6 +43,7 @@ async function verify(id) {
 
 test('the Fuji view names the chain, the escrow and the RPC it really reads', () => {
   assert.match($('#net-tag').textContent, /^AVALANCHE FUJI · CHAIN 43113$/);
+  assert.match(globalThis.document.title, /on Avalanche Fuji$/, 'the browser tab');
   for (const id of ['escrow-name', 'chain-path', 'relay-note', 'funds-note']) {
     assert.doesNotMatch($(`#${id}`).textContent, /Circle|\bArc\b|arc\.io|\/api\/rpc/, id);
   }
