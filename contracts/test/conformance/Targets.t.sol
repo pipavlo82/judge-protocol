@@ -9,6 +9,7 @@ import "./reference/AgenticCommercePR2144Narrowed.sol";
 import "./reference/AgenticCommercePR2439.sol";
 import "../../src/mocks/MockUSDC.sol";
 import "./helpers/SpecEscrow.sol";
+import "./PinnedFork.sol";
 
 interface IApprove {
     function approve(address spender, uint256 amount) external returns (bool);
@@ -81,9 +82,7 @@ abstract contract ArcFork is ReferenceShapes {
     function _chainId() internal pure virtual returns (uint256);
 
     function _setUpTarget() internal virtual override returns (bool) {
-        string memory rpc = vm.envOr(_rpcVar(), string(""));
-        if (bytes(rpc).length == 0) return false;
-        vm.createSelectFork(rpc);
+        if (!PinnedFork.select(_rpcVar())) return false;
         assertEq(block.chainid, _chainId(), string.concat(_rpcVar(), " serves another chain"));
         assertGt(_escrow().code.length, 0, "no escrow at this address");
         (bool ok, bytes memory ret) = _escrow().staticcall(abi.encodeWithSignature("paymentToken()"));
@@ -382,9 +381,7 @@ contract ConformanceVirtualsBase is ReferenceShapes {
     }
 
     function _setUpTarget() internal override returns (bool) {
-        string memory rpc = vm.envOr("BASE_RPC", string(""));
-        if (bytes(rpc).length == 0) return false;
-        vm.createSelectFork(rpc);
+        if (!PinnedFork.select("BASE_RPC")) return false;
         assertEq(block.chainid, 8453, "BASE_RPC serves another chain");
         (bool ok, bytes memory ret) = ESCROW.staticcall(abi.encodeWithSignature("paymentToken()"));
         assertTrue(ok && abi.decode(ret, (address)) == BASE_USDC, "the escrow does not pay in Base USDC");

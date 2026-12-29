@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync 
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, HOOKS, NOT_HERE, verdict } from "../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, NOT_HERE, RPC_FAILED, verdict } from "../contracts/script/conformance-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOCS = "https://github.com/vijaygopalbalasa/judge-protocol/blob/master/docs/CONFORMANCE.md";
@@ -26,9 +26,6 @@ exit code: 0 every rule is followed or accepted, 1 a rule is not followed, 2 the
 /** Something that stops the measurement, in words for the person who started it. */
 class NotMeasured extends Error {}
 class Usage extends Error {}
-
-// What forge says when the RPC fails it. The test it was in then ends as a failure, whatever the escrow does.
-const RPC_FAILED = /database error|failed to get (account|storage|block|full block|transaction)|could not instantiate forked environment/i;
 
 /** Words from outside (a contract's revert, an error of the RPC or of forge), safe to print: without the RPC address, which
  *  often holds a key, on one line, and never a command to GitHub's runner. */
