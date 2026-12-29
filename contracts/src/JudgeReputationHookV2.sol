@@ -5,6 +5,7 @@ import "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import "./interfaces/IACPHook.sol";
 import "./interfaces/IACP.sol";
 import "./interfaces/IERC8004.sol";
+import "./libraries/HookData.sol";
 
 /// @title JudgeReputationHookV2
 /// @notice ERC-8183 hook that turns each Judge verdict into ERC-8004 feedback for the provider's agent, written to
@@ -38,6 +39,10 @@ import "./interfaces/IERC8004.sol";
 ///         Limit: a verdict shows the delivery met the client's criteria, not that the criteria were demanding. A
 ///         client and provider acting together from two wallets can still earn easy passes, so weigh this feedback by
 ///         who the clients were and what was at stake (each attributed job is in JobAttributed).
+///
+///         Which escrows. The draft's text and its reference code disagree about hooks, and deployed escrows follow one or
+///         the other: fund may take the budget the client expects, which gives it another selector, and the data for
+///         complete and reject may leave out who called. This hook reads both (HookData).
 ///
 ///         Supersedes JudgeReputationHook, which was written against an earlier ERC-8004 draft and cannot write to
 ///         the deployed registry.
@@ -77,6 +82,8 @@ contract JudgeReputationHookV2 is IACPHook, ERC165 {
     mapping(uint256 => Pending) public pendingFeedback;
 
     bytes4 private constant SEL_FUND = IACP.fund.selector;
+    /// @dev fund as the draft's text has it: fund(jobId, expectedBudget, optParams).
+    bytes4 private constant SEL_FUND_EXPECTED = bytes4(keccak256("fund(uint256,uint256,bytes)"));
     bytes4 private constant SEL_COMPLETE = IACP.complete.selector;
     bytes4 private constant SEL_REJECT = IACP.reject.selector;
 
@@ -220,19 +227,19 @@ contract JudgeReputationHookV2 is IACPHook, ERC165 {
 
     /// @notice Attribute a job when it is funded; count and record its verdict once the escrow has settled it.
     function afterAction(uint256 jobId, bytes4 selector, bytes calldata data) external onlyACP {
-        if (selector == SEL_FUND) {
+        if (selector == SEL_FUND || selector == SEL_FUND_EXPECTED) {
             _attribute(jobId);
             return;
         }
         bool pass = selector == SEL_COMPLETE;
         if (!pass && selector != SEL_REJECT) return;
 
-        // complete/reject hook data is abi.encode(address caller, bytes32 reason, bytes optParams). Check the length
-        // first: abi.decode cannot be caught, and a revert here would roll back the payout. (128 = three head words
-        // plus the length word of an empty bytes tail.)
-        if (data.length < 128) return;
-        (address caller, bytes32 evidenceHash,) = abi.decode(data, (address, bytes32, bytes));
-        if (caller != judge) return;
+        // Not abi.decode: it cannot be caught, and a revert here would roll back the payout.
+        (HookData.Layout layout, address caller, bytes32 evidenceHash) = HookData.read(data);
+        if (layout == HookData.Layout.Unknown) return;
+        // The layout from the draft's text does not say who called. It need not: only a job's evaluator can settle it once
+        // it is funded, and only a job with the judge as its evaluator is attributed below.
+        if (layout == HookData.Layout.CallerFirst && caller != judge) return;
 
         uint256 stored = _jobAgent[jobId];
         if (stored == 0) return;

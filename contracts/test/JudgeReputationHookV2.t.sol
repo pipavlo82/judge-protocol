@@ -12,6 +12,7 @@ import {AgenticCommerce} from "../vendor/erc8183-escrow/AgenticCommerce.sol";
 import {IdentityRegistryUpgradeable} from "./vendor/erc8004/IdentityRegistryUpgradeable.sol";
 import {ReputationRegistryUpgradeable} from "./vendor/erc8004/ReputationRegistryUpgradeable.sol";
 import {Erc8004Placeholder} from "./helpers/Erc8004Placeholder.sol";
+import {HookedEscrow} from "./conformance/helpers/HookedEscrow.sol";
 import {
     RevertingReputation, GasBurningReputation, SwitchableIdentity, SlowIdentity
 } from "./helpers/HostileErc8004.sol";
@@ -894,6 +895,134 @@ contract JudgeReputationHookV2Test is Test {
         hook.afterAction(1, IACP.complete.selector, hex"00");
         vm.prank(address(escrow));
         hook.afterAction(1, IACP.reject.selector, abi.encode(address(judge)));
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                  AN ESCROW THAT FOLLOWS THE DRAFT'S TEXT
+    //////////////////////////////////////////////////////////////*/
+
+    /// The draft's text and its reference code disagree about hooks. In the text fund takes the budget the client expects,
+    /// which gives it another selector, and the data for complete and reject is abi.encode(reason, optParams), without the
+    /// caller. BNB Chain's escrow follows the text. This moves the judge, the hook and the money to such an escrow.
+    function _moveToTheText() internal {
+        escrow = AgenticCommerce(address(new HookedEscrow(IERC20(address(usdc)), HookedEscrow.Mistake.None, 0)));
+        address[] memory signers = new address[](1);
+        signers[0] = signer;
+        judge = new JudgeEvaluator(address(escrow), guardian, signers);
+        hook = new JudgeReputationHookV2(address(escrow), address(judge), address(identity), address(reputation));
+        vm.prank(provider);
+        hook.linkAgent(providerAgent);
+        vm.prank(client);
+        usdc.approve(address(escrow), type(uint256).max);
+    }
+
+    function _submittedOnTheText(address prov, address evaluator) internal returns (uint256 jobId) {
+        jobId = _openJob(hook, prov, evaluator);
+        vm.prank(client);
+        HookedEscrow(address(escrow)).fund(jobId, BUDGET, "");
+        _submit(jobId, prov);
+    }
+
+    function test_text_fundingAttributesTheJob() public {
+        _moveToTheText();
+        uint256 jobId = _openJob(hook, provider, address(judge));
+        vm.expectEmit(true, true, false, true, address(hook));
+        emit JobAttributed(jobId, providerAgent);
+        vm.prank(client);
+        HookedEscrow(address(escrow)).fund(jobId, BUDGET, "");
+    }
+
+    function test_text_passAndRejectAreRecorded() public {
+        _moveToTheText();
+        uint256 passed = _submittedOnTheText(provider, address(judge));
+        vm.expectEmit(true, true, false, true, address(hook));
+        emit VerdictRecorded(passed, providerAgent, true, EVIDENCE);
+        _rule(passed, true);
+        assertEq(usdc.balanceOf(provider), BUDGET, "provider paid");
+
+        uint256 rejected = _submittedOnTheText(provider, address(judge));
+        vm.expectEmit(true, true, false, true, address(hook));
+        emit VerdictRecorded(rejected, providerAgent, false, EVIDENCE);
+        _rule(rejected, false);
+
+        (uint64 count, int128 value,) = _summary(providerAgent);
+        assertEq(count, 2);
+        assertEq(value, 50, "one pass, one reject");
+        (uint64 p, uint64 r, uint64 u) = _tally(hook, providerAgent);
+        assertEq(p, 1);
+        assertEq(r, 1);
+        assertEq(u, 0);
+    }
+
+    /// Our judge sends no optParams. An escrow may still pass some on, and the verdict must be read all the same.
+    function test_text_optParamsDoNotHideTheVerdict() public {
+        _moveToTheText();
+        uint256 jobId = _submittedOnTheText(provider, address(judge));
+        vm.expectEmit(true, true, false, true, address(hook));
+        emit VerdictRecorded(jobId, providerAgent, false, EVIDENCE);
+        vm.prank(address(escrow));
+        hook.afterAction(jobId, IACP.reject.selector, abi.encode(EVIDENCE, bytes("a note of more than thirty-two bytes, so two words")));
+    }
+
+    function test_text_otherEvaluatorsAndCancelledJobsWriteNothing() public {
+        _moveToTheText();
+        uint256 graded = _submittedOnTheText(provider, stranger);
+        vm.prank(stranger);
+        escrow.complete(graded, EVIDENCE, "");
+        uint256 cancelled = _openJob(hook, provider, address(judge));
+        vm.prank(client);
+        escrow.reject(cancelled, EVIDENCE, "");
+        assertEq(_written(providerAgent), 0, "nothing in the registry");
+        (uint64 p, uint64 r,) = _tally(hook, providerAgent);
+        assertEq(p + r, 0, "nothing in the tally");
+    }
+
+    /// Whatever an escrow sends, the hook must not stand between a verdict and the money.
+    function testFuzz_noDataMakesTheHookBlockASettlement(
+        bytes32 a,
+        bytes32 b,
+        uint256 c,
+        uint256 d,
+        bytes calldata tail,
+        uint8 shape,
+        bool pass
+    ) public {
+        uint256 jobId = _submittedJob(provider, address(judge));
+        // Random words almost never look like either layout, so give some of them the offset words that both really have.
+        if (shape % 2 == 1) b = bytes32(uint256(0x40));
+        if (shape % 4 >= 2) c = 0x60;
+        vm.prank(address(escrow));
+        hook.afterAction(
+            jobId, pass ? IACP.complete.selector : IACP.reject.selector, abi.encodePacked(a, b, c, d, tail)
+        );
+    }
+
+    /// The escrow lets only the evaluator settle a funded job. If one ever let somebody else, that would not be a verdict.
+    function test_aSettlementByAnotherCaller_isNotAVerdict() public {
+        uint256 jobId = _submittedJob(provider, address(judge));
+        vm.prank(address(escrow));
+        hook.afterAction(jobId, IACP.complete.selector, abi.encode(stranger, EVIDENCE, bytes("")));
+        assertEq(_written(providerAgent), 0, "counted a stranger's yes");
+        _rule(jobId, true);
+        assertEq(_written(providerAgent), 1, "the judge's own still counts");
+    }
+
+    function test_dataInNeitherLayout_isIgnored() public {
+        uint256 jobId = _submittedJob(provider, address(judge));
+        bytes[5] memory odd = [
+            abi.encode(EVIDENCE, uint256(0x60), uint256(0x60), uint256(0)), // caller first, but the caller is a hash
+            abi.encode(address(judge), EVIDENCE, uint256(0x80), uint256(0)), // the bytes would start past the end
+            abi.encode(address(judge), EVIDENCE, uint256(0x60), uint256(1)), // one byte promised, none there
+            abi.encode(EVIDENCE, uint256(0x40), type(uint256).max), // the text's order, with an impossible length
+            abi.encode(EVIDENCE, uint256(0x20), uint256(0), uint256(0)) // no layout anyone uses
+        ];
+        for (uint256 i; i < odd.length; i++) {
+            vm.prank(address(escrow));
+            hook.afterAction(jobId, IACP.complete.selector, odd[i]);
+            assertEq(_written(providerAgent), 0, "a verdict was read out of nothing");
+        }
+        _rule(jobId, true);
+        assertEq(_written(providerAgent), 1, "and the real verdict still counts");
     }
 
     function test_supportsTheHookInterface() public view {

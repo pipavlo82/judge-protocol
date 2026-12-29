@@ -274,7 +274,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         764 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         779 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -309,9 +309,9 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **764/764 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
+- ✅ **779/779 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 60 for the arbitrator,
-  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 444 for the ERC-8183 conformance
+  64 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 444 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
   settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
   implementation pays the evaluator fee only on completion. 241 of the 444 are the same rules run on seven escrows of which
@@ -335,7 +335,9 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   on mainnet: the deployment cost 0.037 USDC, a full judged job about 0.017.
 - ✅ **Other EVM chains**: one script puts the whole stack on a chain that has no ERC-8183 escrow
   ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). Five fork tests run it on Avalanche's C-Chain and Fuji with the chain's own
-  USDC and ERC-8004 registries. It is not deployed on Avalanche yet.
+  USDC and ERC-8004 registries. It is not deployed on Avalanche yet. BNB Chain has an escrow of its own, and the same
+  evaluator and hook work with it: three fork tests on BSC mainnet settle a pass and a reject there and write both to the
+  chain's ERC-8004 registry ([docs/BNB.md](docs/BNB.md)). Not deployed there either.
 - ✅ **363/363 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
@@ -383,7 +385,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 764/764, plus 40 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 779/779, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 363/363
@@ -448,7 +450,8 @@ chunks to stay inside RPC limits.
   jobs attributed to the provider's agent when they were funded (so unlinking later cannot hide a REJECT), never
   jobs with no budget or self-dealt jobs, and keeps its own tally beside the registry.
   It is not attachable on Circle's testnet ACP, whose hook whitelist holds only `address(0)`; an escrow
-  whose admin whitelists it can attach it, as our second Arc testnet deployment above does. A verdict shows the delivery met the client's criteria, not
+  whose admin whitelists it can attach it, as our second Arc testnet deployment above does. The hook deployed there is
+  older than this repository and reads hook data only the way that escrow sends it. A verdict shows the delivery met the client's criteria, not
   that the criteria were demanding, so a client and provider acting together can earn easy passes.
 - Per-evaluation fees are charged **out of band**: the canonical ACP exposes no per-job fee
   surface (`evaluatorFeeBP` is a single global rate only Circle can set). `withdraw()` is a
