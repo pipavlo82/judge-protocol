@@ -59,6 +59,26 @@ test("OpenRouter gets one exact criteria repair turn", async () => {
   assert.match(messages[3].content, /unknown keyword "name"/);
 });
 
+// "a five line poem" once became a check for exactly 5 words, which no poem passes: every such job would be refunded.
+test("a number of lines or sentences is sent back when the draft reads it as a number of words", async () => {
+  const mentions = { ...nil, kind: "contains", why: "Mentions the monsoon.", weight: 1, all: ["monsoon"] };
+  for (const [request, count] of [["Write a five line poem about rain that uses the word monsoon.", 5], ["Write at most 2 short sentences about the monsoon.", 2]]) {
+    const misread = { ...DRAFT, checks: [{ ...nil, kind: "length", why: "The right size.", weight: 1, min: 1, max: count, unit: "words" }, mentions] };
+    const fake = fakeFetch([{ content: JSON.stringify(misread) }, { content: JSON.stringify({ ...DRAFT, checks: [mentions] }) }]);
+    const out = await createOpenRouterAi({ apiKey: "x", fetchImpl: fake.fetchImpl }).draftCriteria({ request });
+    assert.deepEqual(out.criteria.checks.map((c) => c.kind), ["contains"], request);
+    assert.match(JSON.parse(fake.calls[1].request.body).messages[3].content, new RegExp(`at most ${count} words`));
+  }
+});
+
+test("a size the request gives in words is kept", async () => {
+  const slogan = { ...DRAFT, checks: [{ ...nil, kind: "length", why: "Exactly five words.", weight: 1, min: 5, max: 5, unit: "words" }] };
+  const fake = fakeFetch([{ content: JSON.stringify(slogan) }]);
+  const out = await createOpenRouterAi({ apiKey: "x", fetchImpl: fake.fetchImpl }).draftCriteria({ request: "Write a five word slogan for two product pages" });
+  assert.deepEqual(out.criteria.checks[0].params, { min: 5, max: 5, unit: "words" });
+  assert.equal(fake.calls.length, 1);
+});
+
 test("OpenRouter worker revises against deterministic failures and returns the actual model", async () => {
   const fake = fakeFetch([{ content: "A lovely bottle." }, { content: "SteelSip keeps 750 ml of water cold all day long." }]);
   const out = await createOpenRouterAi({ apiKey: "x", fetchImpl: fake.fetchImpl }).work({ task: "Blurb", criteria: CRITERIA, jobId: "1792000000000001" });

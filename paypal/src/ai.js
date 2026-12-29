@@ -39,7 +39,7 @@ export const Draft = z.object({
 export const DRAFTER_SYSTEM = `You turn a request for paid work into acceptance checks that a program runs on the delivered text. Payment is released only if the delivery passes, and the buyer reviews your checks before paying, so each check must be something a program verifies the same way every time.
 
 Check kinds:
-- length: the size of the delivery in words (unit "words") or characters (unit "chars"), with min, max or both.
+- length: the size of the delivery in words (unit "words") or characters (unit "chars"), with min, max or both. It cannot count sentences, lines or paragraphs, so "two sentences" is never "2 words": put such a count in notCheckable. Use a length check only for a size the request gives in words or characters, or, when nothing else can be checked, as a loose minimum number of words.
 - contains: terms that must all appear, matched exactly and case-sensitively (all). Set wholeWords to true to require whole words.
 - json: the delivery must be JSON of a given shape. Write the shape as a JSON string using only these keywords: type (object, array, string, number, integer, boolean, null), required, properties, additionalProperties, items, minItems, maxItems, uniqueItems, minLength, maxLength, minimum, maximum, enum, format ("url" or "email"), anyOf. Each keyword other than type, enum and anyOf sits in a shape that declares the type it applies to. For an exact set of distinct identifiers, use minItems, maxItems, uniqueItems set to true, and enum on the allowed item values.
 - schema: the delivery must be a JSON object with the required fields, and optionally the types of some fields (string, number, boolean, object).
@@ -75,6 +75,17 @@ export function toCriteria(draft) {
   return { version: 1, passThreshold: draft.passThreshold, checks };
 }
 
+// What a request may count that a length check cannot: "a five line poem", "2 short sentences".
+const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const COUNTED = new RegExp(`\\b(\\d+|${NUMBERS.slice(1).join("|")})(?:[\\s-]+\\w+){0,2}?[\\s-]+(?:sentence|line|paragraph|verse|stanza|bullet|point|section|page|step|item|row)s?\\b`, "gi");
+
+/** Refuses a draft that reads such a count as a number of words: nobody could deliver a five line poem in 5 words. */
+export function checkCounts(draft, request) {
+  const counts = new Set([...request.matchAll(COUNTED)].map(([, n]) => Number(n) || NUMBERS.indexOf(n.toLowerCase())));
+  const misread = draft.checks.find((c) => c.kind === "length" && counts.has(c.max));
+  if (misread) throw new AiError(422, `a length check allows at most ${misread.max} ${misread.unit === "chars" ? "characters" : "words"}, but in the request ${misread.max} counts sentences, lines or the like, which no check can count. Remove that check and put the count in notCheckable`);
+}
+
 const textOf = (res) => res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
 
 function refused(res) {
@@ -98,7 +109,10 @@ export function createAi({ client = new Anthropic(), model = MODEL, evaluate = d
       let problem = null;
       if (!draft) problem = "the reply did not match the schema";
       else {
-        try { return { ...draft, criteria: checkCriteria(toCriteria(draft)), reasons: draft.checks.map((c) => c.why) }; } catch (e) { problem = e.message; }
+        try {
+          checkCounts(draft, request);
+          return { ...draft, criteria: checkCriteria(toCriteria(draft)), reasons: draft.checks.map((c) => c.why) };
+        } catch (e) { problem = e.message; }
       }
       messages.push({ role: "assistant", content: res.content }, { role: "user", content: `That draft cannot be used: ${problem}. Return a corrected draft.` });
     }
