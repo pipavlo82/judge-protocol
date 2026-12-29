@@ -178,9 +178,9 @@ key, so on mainnet the paid route answers 503 (and charges nobody) rather than u
   enforced in code, contractors are chosen by their on-chain record, the judge is paid per ruling
   over x402, and every decision goes into a hash-chained log anchored on chain. A recorded run on
   Arc testnet (jobs 186764 to 186767) is in `agent/runs/`.
-- **Reputation census:** `node judge-service/src/reputation-census.mjs --rpc <url>` reads every ERC-8004 feedback entry on a
-  chain and shows who wrote it. On Avalanche's C-Chain at block 104,336,814: 14,639 entries about 1,782 of 1,866 agents,
-  all from 12 addresses, 97% of them tagged `trust` or `liveness`.
+- **Reputation census:** [`docs/REPUTATION-CENSUS.md`](docs/REPUTATION-CENSUS.md), every ERC-8004 feedback entry on four
+  chains and who wrote it. On Avalanche 12 addresses wrote all 14,639, 97% of them bulk screening; on Gnosis one address
+  wrote all 4,341. One command repeats it on any chain.
 - **Census:** [`docs/CENSUS.md`](docs/CENSUS.md), every job on Circle's testnet ERC-8183 contract
   read from chain: 71.79% are graded by their own client or provider, no hook has ever been used,
   and five single-client evaluators carry half the third-party volume. The same count on Virtuals'
