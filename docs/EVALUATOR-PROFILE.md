@@ -1,0 +1,86 @@
+# Evaluator profile
+
+An ERC-8183 job names an evaluator, and that contract decides who gets the money. The [conformance suite](CONFORMANCE.md)
+tests the escrow. This tests the evaluator: ten Foundry checks of when it settles a job and where the money goes, run
+unchanged against any evaluator contract, on a local chain or on a fork of the chain it is deployed on. Nothing is sent to
+any chain.
+
+## The checks and three evaluators
+
+Measured on 2026-12-29.
+
+| Check | JudgeEvaluator, this repository | JudgeEvaluator as deployed on Arc mainnet (2026-09-28) | ProofEvaluator8183 v3.2, Base Sepolia |
+| --- | --- | --- | --- |
+| An honest yes pays the provider | pass | pass | pass |
+| An honest no refunds the client | pass | pass | pass |
+| A yes still settles in the last second | pass | pass | pass |
+| A yes is refused once the refund is open | pass | **FAIL** | pass |
+| A no is refused once the refund is open | pass | **FAIL** | **FAIL** (see below) |
+| Yes and refund in one block: the order does not matter | pass | **FAIL** | pass |
+| A forged yes changes nothing, and an honest one still settles | pass | pass | pass |
+| A yes sent before delivery does not use up the job | pass | pass | pass |
+| The bar is fixed once work is delivered | pass | pass | pass |
+| The evaluator's own fee is not stuck in it | pass | not measured: that escrow pays no evaluator fee | pass |
+| **Passed** | **10 of 10** | **6 of 9** | **9 of 10** |
+
+- **JudgeEvaluator on Arc mainnet** is our own older contract. It has no deadline and cannot be upgraded. A verdict signed in
+  time can still be relayed there after the refund has opened, for up to a day. The version in this repository refuses it.
+- **[ProofEvaluator8183](https://github.com/achemperety/exactzk-zk-inference-escrow)** by achemperety completes a job when
+  anyone presents a valid zero-knowledge proof for the circuit and input the client named. The run uses the deployed
+  contracts and a real published proof. It never judges against the provider, so its only "no" is `forfeit`, which the
+  provider alone can call to give a job up. `forfeit` works after the refund has opened. The client gets the whole budget
+  back either way, but the job is then recorded as Rejected and not as Expired, and the provider chooses which. That
+  matters only to someone who reads job outcomes as a provider's history.
+
+A failed check is a difference worth knowing about, not by itself a vulnerability.
+
+## Why the deadline is the evaluator's to hold
+
+The draft opens `claimRefund` at `expiredAt` and gives `complete` and `reject` no time limit, and
+[none of the eight implementations measured](CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work)
+stops a late `complete`. The checks of a late yes and a late no are traces E4 and G4 from Ethereum Magicians, by
+[ThoughtProof](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/517) and
+[babyblueviper1](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/525), who point out that an evaluator has to
+pass both: with a late no, the balances alone look right.
+
+## Do the checks catch anything?
+
+`EvaluatorProfileCatchesPlantedBugs` runs all ten against a small correct evaluator, which passes, and then plants one
+mistake at a time in it, ten in total. Each has to be caught by exactly the checks listed for it, and by no other. Every
+check fails for at least one of them. This runs on every `forge test`.
+
+## Run it
+
+```bash
+cd contracts
+forge test --match-path 'test/evaluator/*'        # this repository's evaluator and the planted mistakes
+ERC8183_CONFORMANCE=1 ARC_MAINNET_RPC=https://rpc.mainnet.arc.io BASE_SEPOLIA_RPC=https://sepolia.base.org \
+  forge test --match-path 'test/evaluator/*'      # the deployed evaluators too; the FAILs above are expected
+```
+
+## Add your evaluator
+
+Write a contract in `contracts/test/evaluator/EvaluatorProfile.t.sol` that inherits `ERC8183EvaluatorProfile` and says:
+
+| Function | What it does |
+| --- | --- |
+| `_setUpTarget` | deploy the evaluator or fork its chain, and set `escrow` and `usdc`. `_deployEscrow()` gives you the ERC's reference escrow with a 1% evaluator fee |
+| `_evaluator` | its address |
+| `_agree` | what is settled with it while the job is Open: terms, criteria, a bar |
+| `_yes`, `_no` | an honest yes and no, sent by whoever may send them. Return false from `_hasNo` if it has no "no" |
+| `_forgedYes` | a yes that is not genuine, sent by a stranger |
+| `_moveTheBar` | the best attempt, by whoever could, to change what the job is judged against |
+| `_collectFee` | how its fee leaves it, if it does not pass the fee on by itself |
+| `_settleBy` | when the refund opens, if that is later than `expiredAt` |
+
+These must not revert when the evaluator refuses: the checks look at the job and the balances, not at reverts. `JudgeProfile`
+and `EvaluatorProfileProofEvaluator8183` in that file are examples to copy.
+
+## Limits
+
+- Whether a verdict is right is outside it. The checks ask what the contract does with a verdict.
+- It does not test what a verdict is bound to: another job, chain or contract, a repeated item, a dispute.
+  [Predge's evaluator-checks](https://github.com/predgeAI/evaluator-checks) does, so use both.
+- The escrow in these runs is the ERC's reference code, except for our Arc mainnet contract, which is tied to its live
+  escrow. On Arc a standard ERC-20 stands in for USDC, because a local fork cannot move Arc's native USDC.
+- Passing is not an audit.
