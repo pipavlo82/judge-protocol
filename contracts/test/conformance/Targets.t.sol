@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import "./ERC8183Conformance.sol";
+import "./ERC8183Hooks.sol";
 import "./reference/AgenticCommerce.sol";
 import "./reference/AgenticCommercePR2144.sol";
 import "./reference/AgenticCommercePR2144Narrowed.sol";
@@ -17,7 +17,7 @@ interface IApprove {
 /// @notice The call shapes of the ERC-8183 reference implementation: fund(jobId, optParams) with no expectedBudget, and
 ///         getJob returning the reference's 9-field Job. Circle's Arc testnet deployment and ArcBounty's Arc mainnet
 ///         escrow use the same shapes.
-abstract contract ReferenceShapes is ERC8183Conformance {
+abstract contract ReferenceShapes is ERC8183Hooks {
     struct ReferenceJob {
         uint256 id;
         address client;
@@ -32,7 +32,7 @@ abstract contract ReferenceShapes is ERC8183Conformance {
 
     function _createJobData(address provider_, address evaluator_, uint256 expiredAt) internal view virtual override returns (bytes memory) {
         return abi.encodeWithSignature("createJob(address,address,uint256,string,address)", provider_, evaluator_, expiredAt,
-            "erc8183 conformance", address(0));
+            "erc8183 conformance", jobHook);
     }
 
     function _setProviderData(uint256 jobId, address provider_) internal view virtual override returns (bytes memory) {
@@ -40,23 +40,23 @@ abstract contract ReferenceShapes is ERC8183Conformance {
     }
 
     function _setBudgetData(uint256 jobId, uint256 amount) internal view virtual override returns (bytes memory) {
-        return abi.encodeWithSignature("setBudget(uint256,uint256,bytes)", jobId, amount, bytes(""));
+        return abi.encodeWithSignature("setBudget(uint256,uint256,bytes)", jobId, amount, optParams);
     }
 
     function _fundData(uint256 jobId, uint256) internal view virtual override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,bytes)", jobId, bytes(""));
+        return abi.encodeWithSignature("fund(uint256,bytes)", jobId, optParams);
     }
 
     function _submitData(uint256 jobId, bytes32 deliverable) internal view virtual override returns (bytes memory) {
-        return abi.encodeWithSignature("submit(uint256,bytes32,bytes)", jobId, deliverable, bytes(""));
+        return abi.encodeWithSignature("submit(uint256,bytes32,bytes)", jobId, deliverable, optParams);
     }
 
     function _completeData(uint256 jobId, bytes32 reason) internal view virtual override returns (bytes memory) {
-        return abi.encodeWithSignature("complete(uint256,bytes32,bytes)", jobId, reason, bytes(""));
+        return abi.encodeWithSignature("complete(uint256,bytes32,bytes)", jobId, reason, optParams);
     }
 
     function _rejectData(uint256 jobId, bytes32 reason) internal view virtual override returns (bytes memory) {
-        return abi.encodeWithSignature("reject(uint256,bytes32,bytes)", jobId, reason, bytes(""));
+        return abi.encodeWithSignature("reject(uint256,bytes32,bytes)", jobId, reason, optParams);
     }
 
     function _claimRefundData(uint256 jobId) internal view virtual override returns (bytes memory) {
@@ -160,8 +160,8 @@ contract ConformanceReferencePR2144 is ReferenceShapes {
         usdc.approve(escrow, type(uint256).max);
     }
 
-    function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, optParams);
     }
 
     function _enabled() internal pure override returns (bool) {
@@ -200,8 +200,8 @@ contract ConformanceReferencePR2144Narrowed is ReferenceShapes {
         usdc.approve(escrow, type(uint256).max);
     }
 
-    function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, optParams);
     }
 }
 
@@ -271,8 +271,8 @@ contract ConformanceSuiteSelfCheck is ReferenceShapes {
         usdc.approve(escrow, type(uint256).max);
     }
 
-    function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, optParams);
     }
 
     function _enabled() internal pure override returns (bool) {
@@ -353,8 +353,8 @@ contract ConformanceG2JobsArcMainnet is ArcFork {
         return abi.decode(ret, (uint256));
     }
 
-    function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, optParams);
     }
 }
 
@@ -408,8 +408,8 @@ contract ConformanceVirtualsBase is ReferenceShapes {
         IApprove(BASE_USDC).approve(ESCROW, type(uint256).max);
     }
 
-    function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, optParams);
     }
 
     function _job(uint256 jobId) internal view override returns (JobView memory v) {

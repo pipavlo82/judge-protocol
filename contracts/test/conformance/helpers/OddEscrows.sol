@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "./HookedEscrow.sol";
 import "./SpecEscrow.sol";
 import "../../../src/mocks/MockUSDC.sol";
 
@@ -129,6 +130,13 @@ contract TwoTokenEscrow is TerseEscrow {
     constructor(IERC20 token_, IERC20 rewardToken_) TerseEscrow(token_) {
         rewardToken = rewardToken_;
     }
+}
+
+/// @notice A kernel without hooks: it takes a hook's address, keeps it and never calls it, which the draft allows.
+contract DeafToHooksEscrow is HookedEscrow {
+    constructor(IERC20 token_) HookedEscrow(token_, Mistake.None, 0) {}
+
+    function _tell(bool, uint256, uint256, bytes memory) internal override {}
 }
 
 /// @notice Takes only evaluators it knows, and says so with a custom error.

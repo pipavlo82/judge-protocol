@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "./ERC8183Conformance.sol";
+import "./ERC8183Hooks.sol";
 
 /// @notice One way to write a call: its signature, and what goes in each place.
-///           j job id     p provider   e evaluator   t expiredAt     d description                h no hook
-///           k token      a amount     w a bytes32   s it as a string   x empty bytes (optParams)   n zero
+///           j job id     p provider   e evaluator   t expiredAt         d description   h the job's hook, or none
+///           k token      a amount     w a bytes32   s it as a string   x optParams     n zero
 struct Form {
     string sig;
     string args;
@@ -13,6 +13,16 @@ struct Form {
 
 interface IPaymentToken {
     function paymentToken() external view returns (address);
+}
+
+/// @notice A hook that does nothing, for an escrow that takes no job without one.
+contract QuietHook {
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id != 0xffffffff;
+    }
+
+    function beforeAction(uint256, bytes4, bytes calldata) external {}
+    function afterAction(uint256, bytes4, bytes calldata) external {}
 }
 
 /// @notice A plain ERC-20, put in place of Arc's USDC on a fork (see AnyEscrow._learn).
@@ -56,7 +66,7 @@ contract PlainToken {
 ///         A wrong guess must never look like a broken rule. So if any step of an ordinary job has no form that works,
 ///         setUp reverts and says which one: the escrow is then not measured, and needs a target of its own
 ///         (docs/CONFORMANCE.md, "Add an implementation").
-abstract contract AnyEscrow is ERC8183Conformance {
+abstract contract AnyEscrow is ERC8183Hooks {
     address internal constant ARC_USDC = 0x3600000000000000000000000000000000000000;
 
     struct Values {
@@ -80,6 +90,7 @@ abstract contract AnyEscrow is ERC8183Conformance {
         Form claimRefund;
         Form read;
         address token;
+        address hook; // what every job gets: none, unless createJob insists on one
         // where getJob keeps each field, as a word of what it returns
         uint256 atClient;
         uint256 atProvider;
@@ -184,11 +195,12 @@ abstract contract AnyEscrow is ERC8183Conformance {
             vm.etch(ARC_USDC, type(PlainToken).runtimeCode);
         }
 
+        address quiet = address(new QuietHook());
         uint256 clean = vm.snapshotState();
         Trial memory t;
         t.s.token = token;
         t.v = Values(0, provider, evaluator, block.timestamp + LIFETIME, token, BUDGET, DELIVERABLE);
-        _learnCreate(t);
+        _learnCreate(t, quiet);
         _learnBudget(t);
         _learnFund(t);
         _learnStep(t, provider, _submitForms(), t.s.submit, Status.Submitted, "submit by the provider");
@@ -199,6 +211,7 @@ abstract contract AnyEscrow is ERC8183Conformance {
         _learnSetProvider(t);
         vm.revertToState(clean);
         shape = t.s;
+        jobHook = t.s.hook;
     }
 
     /// The token the escrow pays in: what paymentToken() says, as in the reference code; else the one token that any of its
@@ -246,9 +259,18 @@ abstract contract AnyEscrow is ERC8183Conformance {
         return implementation.code.length > 0 ? implementation : _escrow();
     }
 
-    function _learnCreate(Trial memory t) private {
+    /// Without a hook first. "MAY be address(0)" does not stop an escrow from insisting on one, and the draft's other rules
+    /// can still be measured then: every job gets a hook that does nothing.
+    function _learnCreate(Trial memory t, address quiet) private {
+        (bool found, string memory why) = _tryCreate(t);
+        if (found) return;
+        jobHook = t.s.hook = quiet;
+        (found,) = _tryCreate(t);
+        if (!found) _notMeasured("createJob by the client", why);
+    }
+
+    function _tryCreate(Trial memory t) private returns (bool found, string memory why) {
         Form[] memory forms = _createForms();
-        string memory why;
         for (uint256 i = 0; i < forms.length; i++) {
             uint256 before = vm.snapshotState();
             (bool ok, bytes memory ret) = _call(client, _encode(forms[i], t.v));
@@ -256,7 +278,7 @@ abstract contract AnyEscrow is ERC8183Conformance {
                 t.v.jobId = _wordAt(ret, 0);
                 if (_findFields(t)) {
                     t.s.createJob = forms[i];
-                    return;
+                    return (true, why);
                 }
                 why = "it returned, but getJob does not show the client, provider, evaluator and expiredAt it was given";
             } else if (!ok && bytes(why).length == 0) {
@@ -264,7 +286,6 @@ abstract contract AnyEscrow is ERC8183Conformance {
             }
             vm.revertToState(before);
         }
-        _notMeasured("createJob by the client", why);
     }
 
     /// Which call reads a job, and where in what it returns the four values just given are.
@@ -460,14 +481,15 @@ abstract contract AnyEscrow is ERC8183Conformance {
         while (bits & (1 << i) == 0) i++;
     }
 
-    function _encode(Form memory f, Values memory v) internal pure returns (bytes memory) {
+    function _encode(Form memory f, Values memory v) internal view returns (bytes memory) {
         bytes memory args = bytes(f.args);
         bytes memory head;
         bytes memory tail;
         for (uint256 i = 0; i < args.length; i++) {
             bytes1 c = args[i];
             if (c == "d" || c == "s" || c == "x") {
-                bytes memory content = c == "d" ? bytes("erc8183 conformance") : c == "s" ? bytes(vm.toString(v.word)) : bytes("");
+                bytes memory content = c == "d" ? bytes("erc8183 conformance") : bytes(vm.toString(v.word));
+                if (c == "x") content = optParams;
                 head = bytes.concat(head, bytes32(args.length * 32 + tail.length));
                 tail = bytes.concat(tail, bytes32(content.length), content, new bytes((32 - content.length % 32) % 32));
             } else {
@@ -477,7 +499,7 @@ abstract contract AnyEscrow is ERC8183Conformance {
         return bytes.concat(bytes4(keccak256(bytes(f.sig))), head, tail);
     }
 
-    function _value(bytes1 c, Values memory v) private pure returns (bytes32) {
+    function _value(bytes1 c, Values memory v) private view returns (bytes32) {
         if (c == "j") return bytes32(v.jobId);
         if (c == "p") return bytes32(uint256(uint160(v.provider)));
         if (c == "e") return bytes32(uint256(uint160(v.evaluator)));
@@ -485,7 +507,8 @@ abstract contract AnyEscrow is ERC8183Conformance {
         if (c == "k") return bytes32(uint256(uint160(v.token)));
         if (c == "a") return bytes32(v.amount);
         if (c == "w") return v.word;
-        return bytes32(0); // h, n
+        if (c == "h") return bytes32(uint256(uint160(jobHook)));
+        return bytes32(0); // n
     }
 
     /// Approve through zero, which is what tokens like USDT ask for.

@@ -8,6 +8,9 @@ the policy `check(jobId, evidence)` for a verdict and applies it to the kernel. 
 `OptimisticPolicy`, ignores the evidence and decides on time and votes alone: silence past the dispute window
 approves.
 
+Our [conformance suite](CONFORMANCE.md) measured the mainnet kernel on 2026-12-29: it follows 28 of the draft's 29 SHALL
+rules and is the only one of the nine escrows with hooks that hands a hook the data the draft describes.
+
 `contracts/src/bnb/` puts a Judge Protocol verdict in that slot instead, on top of the official kernel, unchanged:
 
 - **`JudgeDeterministicPolicy`** decides from a signed Judge verdict. The bytes passed as `evidence` are

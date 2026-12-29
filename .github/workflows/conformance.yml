@@ -8,6 +8,7 @@ on:
     paths:
       - conformance/**
       - contracts/test/conformance/ERC8183Conformance.sol
+      - contracts/test/conformance/ERC8183Hooks.sol
       - contracts/test/conformance/AnyEscrow.sol
       - .github/workflows/conformance.yml
 
@@ -46,6 +47,11 @@ jobs:
               test_fund_revertsWhenTheBudgetIsZero test_submit_revertsUnlessFunded
               test_reject_anOpenJobByTheClientOnly test_claimRefund_aSubmittedJobAtExpiryRefundsInFull
               test_claimRefund_revertsForOpenOrSettledJobs
+          - name: BNB Chain, BSC
+            rpc: https://bsc-dataseed.bnbchain.org
+            escrow: "0xEa4DAa3100A767e86FDed867729ae7446476EBA6"
+            hooks: "true"
+            accept: test_fund_revertsWhenTheBudgetIsZero test_hooks_aJobWithoutAHookWorks
     steps:
       - uses: actions/checkout@v4
       - uses: ./conformance
@@ -53,3 +59,4 @@ jobs:
           escrow: ${{ matrix.escrow }}
           rpc-url: ${{ matrix.rpc }}
           accept: ${{ matrix.accept }}
+          hooks: ${{ matrix.hooks }}

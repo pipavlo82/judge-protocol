@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
-import "./ERC8183Conformance.sol";
+import "./ERC8183Hooks.sol";
 import "./vendor/erc8183-base-contracts/ERC8183.sol";
 import "../../src/mocks/MockUSDC.sol";
 
@@ -12,7 +12,7 @@ import "../../src/mocks/MockUSDC.sol";
 ///         (setBudget(jobId, token, amount, optParams), fund(jobId, expectedToken, expectedBudget, optParams)), an
 ///         ERC-8004 agent id on createJob and setProvider, and a 13-field Job.
 ///           ERC8183_CONFORMANCE=1 forge test --match-contract ConformanceBaseContracts142e669 -vv
-contract ConformanceBaseContracts142e669 is ERC8183Conformance {
+contract ConformanceBaseContracts142e669 is ERC8183Hooks {
     MockUSDC internal usdc;
     address internal escrow;
 
@@ -56,9 +56,9 @@ contract ConformanceBaseContracts142e669 is ERC8183Conformance {
         usdc.approve(escrow, type(uint256).max);
     }
 
-    function _createJobData(address provider_, address evaluator_, uint256 expiredAt) internal pure override returns (bytes memory) {
+    function _createJobData(address provider_, address evaluator_, uint256 expiredAt) internal view override returns (bytes memory) {
         return abi.encodeWithSignature("createJob(address,address,uint48,string,address,uint256)", provider_, evaluator_,
-            uint48(expiredAt), "erc8183 conformance", address(0), uint256(0));
+            uint48(expiredAt), "erc8183 conformance", jobHook, uint256(0));
     }
 
     function _setProviderData(uint256 jobId, address provider_) internal pure override returns (bytes memory) {
@@ -66,23 +66,23 @@ contract ConformanceBaseContracts142e669 is ERC8183Conformance {
     }
 
     function _setBudgetData(uint256 jobId, uint256 amount) internal view override returns (bytes memory) {
-        return abi.encodeWithSignature("setBudget(uint256,address,uint256,bytes)", jobId, address(usdc), amount, bytes(""));
+        return abi.encodeWithSignature("setBudget(uint256,address,uint256,bytes)", jobId, address(usdc), amount, optParams);
     }
 
     function _fundData(uint256 jobId, uint256 expected) internal view override returns (bytes memory) {
-        return abi.encodeWithSignature("fund(uint256,address,uint256,bytes)", jobId, address(usdc), expected, bytes(""));
+        return abi.encodeWithSignature("fund(uint256,address,uint256,bytes)", jobId, address(usdc), expected, optParams);
     }
 
-    function _submitData(uint256 jobId, bytes32 deliverable) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("submit(uint256,bytes32,bytes)", jobId, deliverable, bytes(""));
+    function _submitData(uint256 jobId, bytes32 deliverable) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("submit(uint256,bytes32,bytes)", jobId, deliverable, optParams);
     }
 
-    function _completeData(uint256 jobId, bytes32 reason) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("complete(uint256,bytes32,bytes)", jobId, reason, bytes(""));
+    function _completeData(uint256 jobId, bytes32 reason) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("complete(uint256,bytes32,bytes)", jobId, reason, optParams);
     }
 
-    function _rejectData(uint256 jobId, bytes32 reason) internal pure override returns (bytes memory) {
-        return abi.encodeWithSignature("reject(uint256,bytes32,bytes)", jobId, reason, bytes(""));
+    function _rejectData(uint256 jobId, bytes32 reason) internal view override returns (bytes memory) {
+        return abi.encodeWithSignature("reject(uint256,bytes32,bytes)", jobId, reason, optParams);
     }
 
     function _claimRefundData(uint256 jobId) internal pure override returns (bytes memory) {

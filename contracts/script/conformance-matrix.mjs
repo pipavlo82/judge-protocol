@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the ERC-8183 conformance suite (test/conformance) against every target and prints the matrix as Markdown.
-// A second table reports the rules proposed for the draft (PROPOSED); they never count towards the first.
-// Forks use public RPC endpoints unless ARC_TESTNET_RPC, ARC_MAINNET_RPC or BASE_RPC are set. Read-only: nothing is
+// Two more tables report the draft's optional hooks (HOOKS) and the rules proposed for it (PROPOSED); they never count
+// towards the first. Forks use public RPC endpoints unless ARC_TESTNET_RPC, ARC_MAINNET_RPC, BASE_RPC or BSC_RPC are set. Read-only: nothing is
 // sent to any chain; every job is created on a local fork.
 //   node script/conformance-matrix.mjs > ../docs/conformance-matrix.md
 import { execFileSync } from "node:child_process";
@@ -11,6 +11,7 @@ const RPC = {
   ARC_TESTNET_RPC: process.env.ARC_TESTNET_RPC || "https://rpc.testnet.arc.io",
   ARC_MAINNET_RPC: process.env.ARC_MAINNET_RPC || "https://rpc.mainnet.arc.io",
   BASE_RPC: process.env.BASE_RPC || "https://mainnet.base.org",
+  BSC_RPC: process.env.BSC_RPC || "https://bsc-dataseed.bnbchain.org",
 };
 
 // The targets, in column order, with what each one is and the chain it was read from.
@@ -20,6 +21,7 @@ export const TARGETS = [
   ["ConformanceArcBountyArcMainnet", "ArcBounty, Arc mainnet", "ARC_MAINNET_RPC"],
   ["ConformanceG2JobsArcMainnet", "G2 Jobs, Arc mainnet", "ARC_MAINNET_RPC"],
   ["ConformanceVirtualsBase", "Virtuals V3, Base", "BASE_RPC"],
+  ["ConformanceBnbChain", "BNB Chain, BSC", "BSC_RPC"],
   ["ConformanceReferencePR2144", "ERC reference code as proposed in ethereum/ERCs#2144", null],
   ["ConformanceReferencePR2144Narrowed", "the same PR narrowed to the expectedBudget check (56c28eb)", null],
   ["ConformanceBaseContracts142e669", "erc-8183/base-contracts at 142e669", null],
@@ -60,6 +62,29 @@ export const RULES = [
   ["test_should_claimRefund_anyoneMayTriggerIt", "anyone may trigger a refund after expiry", "RECOMMENDED"],
 ];
 
+// The draft's optional hooks (ERC8183Hooks.sol). "stated" is a sentence or a table of the draft without SHALL, MUST or SHOULD.
+export const HOOKS = [
+  ["test_hooks_setProvider_isCalledAround", "setProvider: the hook is called before and after it", "SHALL"],
+  ["test_hooks_setBudget_isCalledAround", "setBudget: the hook is called before and after it", "SHALL"],
+  ["test_hooks_fund_isCalledAround", "fund: the hook is called before and after it", "SHALL"],
+  ["test_hooks_submit_isCalledAround", "submit: the hook is called before and after it", "SHALL"],
+  ["test_hooks_complete_isCalledAround", "complete: the hook is called before and after it", "SHALL"],
+  ["test_hooks_reject_isCalledAround", "reject: the hook is called before and after it", "SHALL"],
+  ["test_hooks_setProvider_data", "setProvider: data is abi.encode(provider, optParams)", "stated"],
+  ["test_hooks_setBudget_data", "setBudget: data is abi.encode(amount, optParams)", "stated"],
+  ["test_hooks_fund_data", "fund: data is optParams as it is", "stated"],
+  ["test_hooks_submit_data", "submit: data is abi.encode(deliverable, optParams)", "stated"],
+  ["test_hooks_complete_data", "complete: data is abi.encode(reason, optParams)", "stated"],
+  ["test_hooks_reject_data", "reject: data is abi.encode(reason, optParams)", "stated"],
+  ["test_hooks_aRefusalBeforeStopsTheCall", "a hook that reverts in beforeAction stops the call", "stated"],
+  ["test_hooks_aRefusalAfterUndoesTheCall", "a hook that reverts in afterAction undoes the call", "stated"],
+  ["test_hooks_aJobWithoutAHookWorks", "a job without a hook works as if there were no hooks", "SHALL"],
+  ["test_hooks_claimRefund_isNeverHooked", "claimRefund never calls the hook, so no hook can block a refund", "SHALL"],
+  ["test_hooks_reentry_aJobIsPaidOnce", "a hook that calls back into the escrow cannot get one job paid twice", "SHALL"],
+  ["test_hooks_theHookHasNoPowers", "the hook itself cannot change a job", "MUST"],
+  ["test_should_hooks_theirGasIsLimited", "hook calls have a gas limit", "SHOULD"],
+];
+
 // Not in the draft: one deadline for submitted work, proposed on Ethereum Magicians (t/27902, post 516).
 export const PROPOSED = [
   ["test_proposed_complete_worksUntilSettleBy", "complete works one second before settleBy"],
@@ -72,10 +97,10 @@ export const PROPOSED = [
 ];
 
 // Where each target keeps the evaluator's deadline (_settleBy in its test contract).
-export const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt + 1 hour", "expiredAt"];
+export const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt", "expiredAt + 1 hour", "expiredAt"];
 
 function runForge() {
-  const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1" };
+  const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1", ERC8183_HOOKS: "1" };
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   let out;
   try {
@@ -110,23 +135,30 @@ export function matrix(results) {
     return `${shall.filter((c) => c === "pass").length}/${shall.filter((c) => c !== "n/a").length}`;
   });
   const proposedRows = PROPOSED.map(([test, rule]) => [rule, ...TARGETS.map(([s]) => cell(s, test))]);
-  return { rows, proposedRows, totals };
+  const hookRows = HOOKS.map(([test, rule, level]) => [rule, level, ...TARGETS.map(([s]) => cell(s, test))]);
+  return { rows, proposedRows, hookRows, totals };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const results = runForge();
-  const { rows, proposedRows, totals } = matrix(results);
+  const { rows, proposedRows, hookRows, totals } = matrix(results);
   const blocks = {};
   for (const [name, url] of Object.entries(RPC)) {
     try { blocks[name] = await blockOf(url); } catch { blocks[name] = "unknown"; }
   }
   const head = ["Rule", "Level", ...TARGETS.map(([, label]) => label)];
   const line = (cells) => `| ${cells.join(" | ")} |`;
-  console.log(`Measured ${new Date().toISOString().slice(0, 10)} on forks of Arc testnet (block ${blocks.ARC_TESTNET_RPC}), Arc mainnet (block ${blocks.ARC_MAINNET_RPC}) and Base (block ${blocks.BASE_RPC}).\n`);
+  console.log(`Measured ${new Date().toISOString().slice(0, 10)} on forks of Arc testnet (block ${blocks.ARC_TESTNET_RPC}), Arc mainnet (block ${blocks.ARC_MAINNET_RPC}), Base (block ${blocks.BASE_RPC}) and BSC (block ${blocks.BSC_RPC}).\n`);
   console.log(line(head));
   console.log(line(head.map(() => "---")));
   for (const r of rows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));
   console.log(line(["SHALL rules passed", "", ...totals]));
+
+  console.log("\n## Hooks, optional in the draft\n");
+  console.log("An escrow without hooks follows the draft, so these never count towards the 29. \"stated\" marks what the draft says without a SHALL, MUST or SHOULD. n/a: G2 Jobs has no hooks, and where the hook is not called there is no data to read.\n");
+  console.log(line(head));
+  console.log(line(head.map(() => "---")));
+  for (const r of hookRows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));
 
   console.log("\n## Proposed, not in the draft: one deadline for submitted work\n");
   console.log("From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516). A failure here is not a departure from the draft, which has no such rule.\n");

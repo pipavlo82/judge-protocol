@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync 
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, verdict } from "../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, verdict } from "../contracts/script/conformance-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOCS = "https://github.com/vijaygopalbalasa/judge-protocol/blob/master/docs/CONFORMANCE.md";
@@ -16,6 +16,7 @@ const FORGE_STD = { tag: "v1.16.2", commit: "bf647bd6046f2f7da30d0c2bf435e5c76a7
 const USAGE = `usage: node check.mjs --escrow 0x... --rpc https://...
   --token 0x...   the token it pays in, if the escrow does not say (no paymentToken())
   --block N       measure at this block (default: the newest)
+  --hooks         also the draft's optional hooks, for an escrow that has them; they are counted apart
   --proposed      also the seven tests of a deadline for submitted work, which the draft does not have
   --accept a,b    rules this escrow leaves out on purpose, by test name; any other broken rule still fails the run
   --json          print the result as JSON
@@ -91,11 +92,12 @@ function forgeStd() {
 function settings(argv, env) {
   const s = {
     escrow: env.ERC8183_ESCROW, rpc: env.ERC8183_RPC, token: env.ERC8183_TOKEN, block: env.ERC8183_BLOCK,
-    accept: env.ERC8183_ACCEPT, proposed: /^(1|true)$/i.test(env.ERC8183_PROPOSED ?? ""), json: false,
+    accept: env.ERC8183_ACCEPT, json: false,
+    proposed: /^(1|true)$/i.test(env.ERC8183_PROPOSED ?? ""), hooks: /^(1|true)$/i.test(env.ERC8183_HOOKS ?? ""),
   };
   for (let i = 0; i < argv.length; i++) {
     const [, name, value] = argv[i].match(/^--([a-z]+)(?:=(.*))?$/s) ?? [];
-    if (["proposed", "json"].includes(name) && value === undefined) s[name] = true;
+    if (["proposed", "hooks", "json"].includes(name) && value === undefined) s[name] = true;
     else if (["escrow", "rpc", "token", "block", "accept"].includes(name) && (value ?? argv[i + 1]) !== undefined) s[name] = value ?? argv[++i];
     else throw new Usage(name ? `--${name}: unknown, or its value is missing` : `argument ${i + 1} has no name, like --escrow`);
   }
@@ -105,7 +107,7 @@ function settings(argv, env) {
   if (s.token && !address.test(s.token)) throw new Usage("--token has to be an address, 0x and 40 hex digits");
   if (s.block && !/^\d+$/.test(s.block)) throw new Usage("--block has to be a number");
   s.accept = (s.accept ?? "").split(/[\s,]+/).filter(Boolean);
-  const known = new Set([...RULES, ...PROPOSED].map(([test]) => test));
+  const known = new Set([...RULES, ...HOOKS, ...PROPOSED].map(([test]) => test));
   const unknown = s.accept.filter((t) => !known.has(t));
   if (unknown.length) throw new Usage(`--accept: there is no rule called ${unknown.join(", ")}`);
   return s;
@@ -124,7 +126,7 @@ async function ask(rpc, method) {
 }
 
 function runForge(s, chainId, block) {
-  const env = { ...process.env, ERC8183_ESCROW: s.escrow, ERC8183_RPC: s.rpc, ERC8183_BLOCK: String(block), ERC8183_TOKEN: s.token, ERC8183_PROPOSED: s.proposed ? "true" : "false" };
+  const env = { ...process.env, ERC8183_ESCROW: s.escrow, ERC8183_RPC: s.rpc, ERC8183_BLOCK: String(block), ERC8183_TOKEN: s.token, ERC8183_PROPOSED: s.proposed ? "true" : "false", ERC8183_HOOKS: s.hooks ? "true" : "false" };
   if (!s.token) delete env.ERC8183_TOKEN;
   // -vv: without it forge leaves the logs of test_forms out of the JSON.
   const args = ["test", "--root", here, "--match-contract", "^DeployedEscrow$", "--json", "-vv", "--remappings", `forge-std/=${join(forgeStd(), "src")}/`];
@@ -139,7 +141,7 @@ function runForge(s, chainId, block) {
 const CALL = /^[A-Za-z]+\([a-z0-9,]*\)$/;
 const LEARNED = {
   createJob: CALL, setProvider: /^$|^[A-Za-z]+\([a-z0-9,]*\)$/, setBudget: CALL, fund: CALL, submit: CALL, complete: CALL, reject: CALL,
-  claimRefund: CALL, read: CALL, token: /^0x[0-9a-fA-F]{40}$/, refundDelay: /^(never|\d+)$/,
+  claimRefund: CALL, read: CALL, token: /^0x[0-9a-fA-F]{40}$/, hook: /^(none|needed)$/, refundDelay: /^(never|\d+)$/,
 };
 
 /** The escrow and its token can log such lines too, while the job is played. Those come first, so the last one of each name is
@@ -158,7 +160,7 @@ function read(results, s) {
   if (gaveOut) throw new NotMeasured(`the RPC failed during the run, so try again or use another one: ${gaveOut}`);
   const setUp = results["setUp()"];
   if (setUp) throw new NotMeasured(String(setUp.reason ?? "setUp failed").replace(/^not measured: /, ""));
-  const { token, refundDelay, ...forms } = readLearned(results["test_forms()"]?.decoded_logs ?? []);
+  const { token, hook, refundDelay, ...forms } = readLearned(results["test_forms()"]?.decoded_logs ?? []);
   const rule = (level) => ([test, text]) => {
     const said = verdict(results[`${test}()`]);
     const r = { test, rule: text, level, result: said.startsWith("FAIL") ? "fail" : said };
@@ -170,14 +172,21 @@ function read(results, s) {
     if (r.why) r.accepted = s.accept.includes(test);
     return r;
   };
-  const rules = [...RULES.map((r) => rule(r[2])(r)), ...(s.proposed ? PROPOSED.map(rule("PROPOSED")) : [])];
+  // The first hook test applies to every escrow that has hooks. If it was skipped, all of them were, for the same reason.
+  const noHooks = s.hooks && results["test_hooks_aJobWithoutAHookWorks()"]?.status === "Skipped" ? String(results["test_hooks_aJobWithoutAHookWorks()"].reason) : "";
+  const rules = [...RULES.map((r) => rule(r[2])(r)), ...(s.hooks && !noHooks ? HOOKS.map(rule("HOOKS")) : []), ...(s.proposed ? PROPOSED.map(rule("PROPOSED")) : [])];
   const count = (level) => {
     const of = rules.filter((r) => r.level === level && r.result !== "n/a" && r.result !== "not measured");
     return { passed: of.filter((r) => r.result === "pass").length, of: of.length };
   };
+  // The gas limit is a SHOULD, so it is told apart from the rules.
+  const gas = rules.find((r) => r.test === "test_should_hooks_theirGasIsLimited");
+  const hookRules = count("HOOKS");
+  if (gas && gas.result !== "n/a") Object.assign(hookRules, { passed: hookRules.passed - (gas.result === "pass"), of: hookRules.of - 1, gasLimit: gas.result === "pass" });
   return {
     shall: count("SHALL"), recommended: count("RECOMMENDED"), proposed: s.proposed ? count("PROPOSED") : null,
-    token, forms,
+    hooks: !s.hooks ? null : noHooks ? { ...hookRules, why: noHooks } : hookRules,
+    token, needsAHook: hook === "needed", forms,
     refundOfSubmittedWork: refundDelay === "never" ? "never" : refundDelay === "0" ? "from expiredAt" : `${refundDelay} seconds after expiredAt`,
     rules,
   };
@@ -186,12 +195,22 @@ function read(results, s) {
 const failed = (r) => r.rules.filter((x) => x.result === "fail");
 const unmeasured = (r) => r.rules.filter((x) => x.result === "not measured");
 const nowPasses = (r, s) => r.rules.filter((x) => x.result === "pass" && s.accept.includes(x.test));
+const hooksUnmeasured = (r) => /^not measured: /.test(r.hooks?.why ?? "");
+
+function hooksLine({ passed, of, gasLimit, why }) {
+  if (!why) return `${passed} of ${of} rules followed, ${gasLimit ? "with a gas limit (recommended)" : "no gas limit (recommended)"}`;
+  return why.startsWith("not measured: ") ? `${why}. If this escrow has no hooks, leave --hooks out.` : `they do not apply, ${why}`;
+}
+
 const counts = (r) => `${r.shall.passed} of ${r.shall.of} SHALL rules followed${unmeasured(r).length ? `, ${unmeasured(r).length} not measured` : ""}`;
 
 function text(r, s) {
   const lines = [`ERC-8183 conformance of ${r.escrow}`, `chain ${r.chainId}, block ${r.block}, on a local fork: nothing was sent to any chain`, ""];
-  lines.push(`${counts(r)}, ${r.recommended.passed} of ${r.recommended.of} recommended${r.proposed ? `, ${r.proposed.passed} of ${r.proposed.of} proposed (not in the draft)` : ""}`, "");
-  for (const x of failed(r)) lines.push(`  FAIL  ${x.rule}${x.level === "PROPOSED" ? " (proposed, not in the draft)" : ""}${x.accepted ? " (accepted)" : ""}`, `        ${x.why}`, `        ${x.test}`);
+  lines.push(`${counts(r)}, ${r.recommended.passed} of ${r.recommended.of} recommended${r.proposed ? `, ${r.proposed.passed} of ${r.proposed.of} proposed (not in the draft)` : ""}`);
+  if (r.hooks) lines.push(`Hooks (optional in the draft): ${hooksLine(r.hooks)}`);
+  if (r.needsAHook) lines.push("This escrow takes no job without a hook, so every job of this run had one that does nothing.");
+  lines.push("");
+  for (const x of failed(r)) lines.push(`  FAIL  ${x.rule}${{ PROPOSED: " (proposed, not in the draft)", HOOKS: " (hooks)" }[x.level] ?? ""}${x.accepted ? " (accepted)" : ""}`, `        ${x.why}`, `        ${x.test}`);
   for (const x of unmeasured(r)) lines.push(`  ?     ${x.rule}${x.accepted ? " (accepted)" : ""}`, `        not measured: ${x.why}`, `        ${x.test}`);
   for (const x of r.rules.filter((y) => !y.why)) lines.push(`  ${x.result === "pass" ? "ok " : "n/a"}   ${x.rule}`);
   lines.push("", `Submitted work is refunded: ${r.refundOfSubmittedWork}`, `Called as: ${Object.values(r.forms).filter(Boolean).join(", ")}`);
@@ -209,6 +228,8 @@ function markdown(r, s) {
   const cell = (x) => (x.result === "fail" ? open(x, "not followed") : x.why ? open(x, "not measured") : x.result === "pass" ? "followed" : "does not apply");
   const table = (levels) => ["| Rule | Result |", "| --- | --- |", ...r.rules.filter((x) => levels.includes(x.level)).map((x) => `| ${x.rule} | ${cell(x)} |`)];
   const lines = [`### ERC-8183: ${counts(r)}`, "", `\`${r.escrow}\` on chain ${r.chainId}, block ${r.block}, on a local fork. A rule not followed is a difference from the draft, not by itself a vulnerability: [what the common ones mean](${DOCS}#what-each-difference-means).`, "", ...table(["SHALL", "RECOMMENDED"])];
+  if (r.needsAHook) lines.push("", "This escrow takes no job without a hook, so every job of this run had one that does nothing.");
+  if (r.hooks) lines.push("", `**Hooks, optional in the draft:** ${hooksLine(r.hooks)}`, "", ...(r.hooks.why ? [] : table(["HOOKS"])));
   if (r.proposed) lines.push("", `**Proposed, not in the draft:** ${r.proposed.passed} of ${r.proposed.of}`, "", ...table(["PROPOSED"]));
   for (const x of nowPasses(r, s)) lines.push("", `\`${x.test}\` is on the accepted list, but it passes: it can come off.`);
   return lines.join("\n") + "\n";
@@ -230,7 +251,7 @@ async function main() {
     process.stdout.write(s.json ? JSON.stringify(r, null, 2) + "\n" : text(r, s));
     toGitHub(process.env, markdown(r, s), { measured: true, passed: r.shall.passed, of: r.shall.of, failed: failed(r).map((x) => x.test).join(","), unmeasured: unmeasured(r).map((x) => x.test).join(",") });
     const open = r.rules.filter((x) => x.why && !x.accepted);
-    return open.some((x) => x.result === "fail") ? 1 : open.length ? 2 : 0;
+    return open.some((x) => x.result === "fail") ? 1 : open.length || hooksUnmeasured(r) ? 2 : 0;
   } catch (e) {
     if (e instanceof Usage) {
       process.stderr.write(`${e.message}\n\n${USAGE}`);

@@ -36,12 +36,14 @@ testnet. An agent that pays for work can check that work before the escrow pays 
 
 **For escrow builders:** [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md) is an ERC-8183 conformance suite: each SHALL
 rule of the draft is a Foundry test, run on a fork against any deployment. Re-measured on 2026-12-29: the ERC's own
-reference code, Circle's Arc testnet escrow and ArcBounty's Arc mainnet escrow pass 25 of 29, G2 Jobs 28 and
-Virtuals' AgenticCommerceV3 on Base 22, with what each difference means and which ones can move money. The reference
+reference code, Circle's Arc testnet escrow and ArcBounty's Arc mainnet escrow pass 25 of 29, G2 Jobs and BNB Chain's
+escrow 28 and Virtuals' AgenticCommerceV3 on Base 22, with what each difference means and which ones can move money. The reference
 fix first proposed in ethereum/ERCs#2144 passes 29 of 29, and the PR narrowed to the expectedBudget check passes 26;
 the settlement deadline proposed in ethereum/ERCs#2439 passes all six tests we wrote for that rule;
 the ERC-8183 authors' own repository (erc-8183/base-contracts at
 `142e669`) passes 23, each difference being a place where its `eip.md` has moved past the published text.
+The draft's optional hooks have tests of their own. The draft and its reference code hand a hook different data, so a hook
+written for one can stop the payment on the other ([what we found](docs/CONFORMANCE.md#hooks-optional-in-the-draft)).
 **To check your own escrow** you need only its address: one command, or a GitHub Action
 ([`conformance/`](conformance/README.md)).
 
@@ -270,8 +272,8 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         612 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
-  test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules as tests (docs/CONFORMANCE.md)
+  test/                         762 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
   script/                       Deploy (Arc testnet), DeployArcMainnet, DeployKit (any chain), DeployArbitrator
@@ -294,7 +296,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         361 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         363 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -305,20 +307,20 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **612/612 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
+- ✅ **762/762 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 60 for the arbitrator,
-  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 292 for the ERC-8183 conformance
+  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 442 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
   settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
-  implementation pays the evaluator fee only on completion. 160 of the 292 are the same rules run on five escrows of which
-  the suite is told only the address. 11 tests hold the evaluators to the settlement deadline:
+  implementation pays the evaluator fee only on completion. 240 of the 442 are the same rules run on seven escrows of which
+  the suite is told only the address, and 70 check the hook tests and show what the two ways of calling a hook do to a job. 11 tests hold the evaluators to the settlement deadline:
   from the moment a refund opens, no verdict settles. 31 are the evaluator profile: ten checks on JudgeEvaluator, the
   same ten on a small correct evaluator, and 11 that plant a mistake in it, or none, and name the checks that must fail.
   Evaluator: full lifecycle, both settlement paths, and attack paths: bad signer, double-resolution, pause, criteria mismatch, stale verdict, threshold enforcement,
   criteria-registration gating and withdraw auth. Five came from the pre-deployment review (see ARCHITECTURE.md): renouncing ownership
   is disabled, ownership needs acceptance, and criteria can be bound only for this judge's jobs,
   never while paused, and cleared only by the owner.
-- ✅ **31/31 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
+- ✅ **36/36 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
   vendored implementations give the published results from their address alone, and an escrow it cannot call, or an RPC that
   fails halfway, is reported as not measured and never as a broken rule.
 - ✅ **Live on Arc mainnet** (see above). Ten fork tests run JudgeEvaluator against the live escrow
@@ -332,7 +334,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 - ✅ **Other EVM chains**: one script puts the whole stack on a chain that has no ERC-8183 escrow
   ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). Five fork tests run it on Avalanche's C-Chain and Fuji with the chain's own
   USDC and ERC-8004 registries. It is not deployed on Avalanche yet.
-- ✅ **361/361 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+- ✅ **363/363 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
   30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
@@ -379,10 +381,10 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 612/612, plus 40 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 762/762, plus 40 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 361/361
+cd ../judge-service && npm install && npm test                          # 363/363
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js

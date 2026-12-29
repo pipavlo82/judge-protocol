@@ -38,6 +38,7 @@ money: [what each difference means](../docs/CONFORMANCE.md#what-each-difference-
 | `--accept a,b` | Rules your escrow leaves out on purpose, by test name. Any other rule that is not followed still fails the run. |
 | `--token 0x...` | The token it pays in. Needed only if the escrow does not say, or knows more than one. |
 | `--block N` | Measure at this block instead of the newest one. |
+| `--hooks` | Also run 19 tests of the draft's [optional hooks](../docs/CONFORMANCE.md#hooks-optional-in-the-draft), for an escrow that has them. They never count towards the 29. |
 | `--proposed` | Also run seven tests of [a deadline for submitted work](../docs/CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work). The draft does not have that rule, so they never count towards the 29. |
 | `--json` | Print the result as JSON. |
 
@@ -58,7 +59,7 @@ jobs:
   conformance:
     runs-on: ubuntu-latest
     steps:
-      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1
+      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1.1
         with:
           escrow: "0x0747EEf0706327138c69792bF28Cd525089e4583" # in quotes, or YAML reads it as a number
           rpc-url: https://rpc.testnet.arc.io # if yours has a key in it: ${{ secrets.RPC_URL }}
@@ -67,6 +68,7 @@ jobs:
             test_fund_revertsWhenTheBudgetIsZero
             test_fund_revertsWhenTheBudgetIsNotTheExpectedOne
             test_submit_revertsUnlessFunded
+          # hooks: "true" # also check the draft's optional hooks
 ```
 
 The run's page shows every rule in a table. With the known differences on the accepted list, the job goes red when
@@ -75,17 +77,17 @@ something changes, for example after an upgrade. Later steps can read `measured`
 
 To check an escrow before it is deployed, start `anvil` in the same job, deploy to it, and give
 `rpc-url: http://127.0.0.1:8545`. This repository does both: [conformance.yml](../.github/workflows/conformance.yml) checks
-four live escrows, and the conformance job in [ci.yml](../.github/workflows/ci.yml) one on anvil.
+five live escrows, and the conformance job in [ci.yml](../.github/workflows/ci.yml) one on anvil.
 
 ## In your own Foundry project
 
-Two files are enough. They need only forge-std.
+Three files are enough. They need only forge-std.
 
 ```bash
 mkdir -p test/erc8183
-for f in ERC8183Conformance AnyEscrow; do
+for f in ERC8183Conformance ERC8183Hooks AnyEscrow; do
   curl -fsSL -o test/erc8183/$f.sol \
-    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1/contracts/test/conformance/$f.sol
+    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1.1/contracts/test/conformance/$f.sol
 done
 ```
 
@@ -110,14 +112,14 @@ contract EscrowConformance is AnyEscrow {
 }
 ```
 
-`forge test` then runs one test for each rule. To leave rules out on purpose, name them in `foundry.toml`, where a reviewer
-sees them:
+`forge test` then runs one test for each rule. If your escrow has hooks, `ERC8183_HOOKS=1 forge test` checks them too. To
+leave rules out on purpose, name them in `foundry.toml`, where a reviewer sees them:
 
 ```toml
 no_match_test = "test_setBudget_theClientMaySetIt|test_fund_revertsWhenTheBudgetIsNotTheExpectedOne"
 ```
 
-With `forge install vijaygopalbalasa/judge-protocol@conformance-v1` the import is
+With `forge install vijaygopalbalasa/judge-protocol@conformance-v1.1` the import is
 `judge-protocol/test/conformance/AnyEscrow.sol`. That brings the whole repository and its submodules, about 50 MB. You need it
 for the [evaluator checks](../docs/EVALUATOR-PROFILE.md#in-your-own-project), which test the contract that a job names as its
 evaluator.
@@ -142,11 +144,13 @@ Such an escrow can still run the same tests, with a target written for it:
 
 ## How far to trust it
 
-- For all nine implementations in [the matrix](../docs/CONFORMANCE.md#the-matrix) the address alone gives the same results on
-  the draft's rules as the target written by hand for each. Five of them are checked on every push
-  ([check.test.mjs](test/check.test.mjs)), the four live ones were on 2026-12-29.
+- For the nine implementations in [the matrix](../docs/CONFORMANCE.md#the-matrix) that have a target written by hand, the
+  address alone gives the same results on the draft's rules. Five of them are checked on every push
+  ([check.test.mjs](test/check.test.mjs)), the four live ones were on 2026-12-29. The tenth, BNB Chain's, is measured from its
+  address only.
 - The tests are held to an escrow written from the Specification section alone, and to 34 planted mistakes, each of which has to
-  make a test fail: [the conformance suite](../docs/CONFORMANCE.md).
+  make a test fail. The hook tests have an escrow and 54 mistakes of their own: [the conformance suite](../docs/CONFORMANCE.md).
 - On Arc a standard ERC-20 stands in for USDC, because a local fork cannot move Arc's native USDC. The escrow is the deployed
   code on real chain state.
-- It checks the state machine and the money it moves. Hooks, other fees and admin powers are outside it. Passing is not an audit.
+- It checks the state machine, the money it moves and, if you ask for it, hooks. Other fees and admin powers are outside it.
+  Passing is not an audit.

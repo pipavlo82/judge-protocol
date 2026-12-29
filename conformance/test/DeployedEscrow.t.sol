@@ -36,6 +36,7 @@ contract DeployedEscrow is AnyEscrow {
         emit log_named_string("claimRefund", shape.claimRefund.sig);
         emit log_named_string("read", shape.read.sig);
         emit log_named_string("token", vm.toString(shape.token));
+        emit log_named_string("hook", jobHook == address(0) ? "none" : "needed");
         emit log_named_string("refundDelay", shape.refundsSubmitted ? vm.toString(shape.refundDelay) : "never");
     }
 }

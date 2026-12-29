@@ -15,6 +15,7 @@ interface IERC20Balance {
 ///           ERC8183_CONFORMANCE=1 forge test --match-path 'test/conformance/*' -vv
 ///         Tests named test_should_ check SHOULD or RECOMMENDED rules; tests named test_proposed_ check a rule the draft
 ///         does not have (see the last section) and also need ERC8183_PROPOSED=1; the rest check SHALL or MUST rules.
+///         The draft's optional hooks are in ERC8183Hooks.sol, which builds on this contract.
 abstract contract ERC8183Conformance is Test {
     enum Status { Open, Funded, Submitted, Completed, Rejected, Expired }
 
@@ -36,6 +37,8 @@ abstract contract ERC8183Conformance is Test {
     bytes32 internal constant DELIVERABLE = keccak256("erc8183 conformance deliverable");
     bytes32 internal constant REASON = keccak256("erc8183 conformance reason");
 
+    address internal jobHook; // the hook a new job gets: none, unless a test or a target sets one
+    bytes internal optParams; // what the calls pass as optParams: nothing, unless a test sets it
     bool internal ready;
 
     // ───────────── what each target provides ─────────────
