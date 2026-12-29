@@ -80,6 +80,14 @@ test("a draft Judge cannot use gets one repair turn carrying the exact problem, 
   assert.match(second[2].content, /cannot be used: invalid criteria: .*unknown keyword "name"/);
 });
 
+test("a count of sentences read as a count of words goes back for repair", async () => {
+  const misread = { ...DRAFT, checks: [{ ...nil, kind: "length", why: "Two sentences.", weight: 1, min: 2, max: 2, unit: "words" }, DRAFT.checks[1]] };
+  const client = fakeClient({ parse: [draftReply(misread), draftReply({ ...DRAFT, checks: [DRAFT.checks[1]] })] });
+  const out = await createAi({ client }).draftCriteria({ request: "A two sentence blurb for my SteelSip 750 ml bottle" });
+  assert.deepEqual(out.criteria.checks.map((c) => c.kind), ["contains"]);
+  assert.match(client.calls.parse[1].messages[2].content, /at most 2 words/);
+});
+
 test("two unusable drafts end in a clear error, never in unchecked criteria", async () => {
   const broken = { ...DRAFT, checks: [{ ...nil, kind: "json", why: "", weight: 1, shape: "nope" }] };
   const client = fakeClient({ parse: [draftReply(broken), { stop_reason: "end_turn", content: [], parsed_output: null }] });

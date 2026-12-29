@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { dryRunEvaluate } from "../engine/evaluate.js";
 import { checkCriteria } from "./escrow.js";
-import { AiError, Draft, DRAFTER_SYSTEM, WORKER_SYSTEM, toCriteria } from "./ai.js";
+import { AiError, Draft, DRAFTER_SYSTEM, WORKER_SYSTEM, checkCounts, toCriteria } from "./ai.js";
 
 export const OPENROUTER_MODEL = "openai/gpt-4.1-mini";
 
@@ -60,6 +60,7 @@ export function createOpenRouterAi({ apiKey = process.env.OPENROUTER_API_KEY, mo
       } catch { problem = "the reply was not valid JSON"; }
       if (draft) {
         try {
+          checkCounts(draft, request);
           const out = { ...draft, criteria: checkCriteria(toCriteria(draft)), reasons: draft.checks.map((check) => check.why), model: result.model };
           const unpinned = named.filter((id) => !JSON.stringify(out.criteria).includes(id));
           if (!unpinned.length) return out;
