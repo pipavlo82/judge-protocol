@@ -31,8 +31,9 @@ approves.
 `check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key,
 names this job, matches the deliverable hash the kernel recorded at submission (the router tells the policy on the
 kernel's submit hook), is consistent (`pass` implies `score >= threshold`), is not older than one day, is not dated
-ahead of the chain's clock, is not dated before the submission, and, when criteria were registered for the job,
-carries that `criteriaHash`. Everything else answers `PENDING`, the router reverts `NotDecided`, and the job is
+ahead of the chain's clock, is not dated before the submission, reaches the chain before the job's `expiredAt`, and,
+when criteria were registered for the job, carries that `criteriaHash`. The kernel itself still takes a verdict after
+`expiredAt`, when the client can already claim the refund, so the policy holds that deadline. Everything else answers `PENDING`, the router reverts `NotDecided`, and the job is
 untouched. Evidence that does not even decode reverts the same way. While the guardian has the policy paused, every
 check answers `PENDING`.
 
@@ -75,10 +76,10 @@ and the policy, whitelists the policy, and reads every role back before it print
 
 ## Tests
 
-- `test/JudgeDeterministicPolicy.t.sol`: 31 tests against `MockBnbCommerce`, a mock of the kernel with BNB's Job
+- `test/JudgeDeterministicPolicy.t.sol`: 36 tests against `MockBnbCommerce`, a mock of the kernel with BNB's Job
   layout, status gates, hook encodings and revert bubbling; includes a fuzz test that arbitrary evidence never settles
   a job. 26 planted bugs were each caught by a failing test.
-- `test/JudgeOnBnbKernelFork.t.sol`: 6 tests that drive the router and policy with the **real** kernel on BSC testnet
+- `test/JudgeOnBnbKernelFork.t.sol`: 7 tests that drive the router and policy with the **real** kernel on BSC testnet
   on a local fork (the kernel's ERC-165 check on the hook, its hook encodings, its auth and status gates, its token
   transfers). Nothing is sent to the chain. Runs only with `BSC_TESTNET_RPC` set, and is reported as skipped
   otherwise:

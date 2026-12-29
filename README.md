@@ -258,7 +258,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         251 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         417 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules as tests (docs/CONFORMANCE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
   script/                       Deploy (Arc testnet), DeployArcMainnet, DeployKit (any chain), DeployArbitrator
@@ -280,7 +280,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         335 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         349 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -291,28 +291,33 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **251/251 contract tests** (`cd contracts && forge test`): 35 for the evaluator and the attestor,
-  41 for the arbitrator, 42 for the ERC-8004 hook, 34 for the BNB Chain policy and router, and 60 that hold the
-  ERC-8183 conformance suite to an escrow written from the spec (with and without a fee), 30 that run it on the reference fix
-  proposed in ethereum/ERCs#2144, 7 that run Judge end to end on the ERC-8183 authors' own implementation
-  (`JudgeEvaluatorBaseLayout`), and 2 showing that implementation pays the evaluator fee only on completion. Evaluator: full lifecycle, both settlement paths, and attack
+- ✅ **417/417 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
+  `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 60 for the arbitrator,
+  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 128 for the ERC-8183 conformance
+  suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
+  settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
+  implementation pays the evaluator fee only on completion. 11 tests hold the evaluators to the settlement deadline:
+  from the moment a refund opens, no verdict settles. Evaluator: full lifecycle, both settlement paths, and attack
   paths: bad signer, double-resolution, pause, criteria mismatch, stale verdict, threshold enforcement,
   criteria-registration gating and withdraw auth. Five came from the pre-deployment review (see ARCHITECTURE.md): renouncing ownership
   is disabled, ownership needs acceptance, and criteria can be bound only for this judge's jobs,
   never while paused, and cleared only by the owner.
-- ✅ **Live on Arc mainnet** (see above). Eight fork tests run JudgeEvaluator against the live escrow
+- ✅ **Live on Arc mainnet** (see above). Ten fork tests run JudgeEvaluator against the live escrow
   on a fork of Arc mainnet (`ARC_MAINNET_RPC=https://rpc.mainnet.arc.io forge test --match-contract
   ArcMainnetFork`; skipped without it): both rulings settle, a job naming another evaluator is never
-  touched, and an untrusted signature or mismatched criteria is refused. `script/DeployArcMainnet.s.sol`
+  touched, an untrusted signature or mismatched criteria is refused, and a verdict that arrives at the
+  deadline does not pay the provider. One records that the deployed evaluator, which is older, has no such
+  deadline (see Known limits). `script/DeployArcMainnet.s.sol`
   refuses any other chain, any escrow with another Job layout and any owner but the declared one. Gas
   on mainnet: the deployment cost 0.037 USDC, a full judged job about 0.017.
-- ✅ **335/335 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+- ✅ **349/349 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
-  (on-demand rulings, races, reverted transactions, the daily sweep, deliverables that can never
-  load abstaining instead of retrying forever), and paid rulings over x402 (payments signed by
+  (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
+  30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
+  retrying forever), and paid rulings over x402 (payments signed by
   Circle's own client; a payment settles only once a verdict is ready and the contract would
   accept it).
-- ✅ **147/147 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
+- ✅ **148/148 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
   `judge-service` first): the page's CSP, the read-only relay, the public numbers, parity with the
   service's own checkers, the CLI, and the in-browser verifier run against a fake chain built from
   recorded Arc testnet data, including tampered inputs that must never verify. The checklist builder:
@@ -352,10 +357,10 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 251/251, plus 16 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 417/417, plus 35 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 335/335
+cd ../judge-service && npm install && npm test                          # 349/349
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js
@@ -396,6 +401,9 @@ chunks to stay inside RPC limits.
   version deploys a new address; clients opt in.
 - **Liveness is the protocol's, not the judge's.** `claimRefund` after `expiredAt` is the
   backstop; judge downtime can never lock funds. Liveness is best-effort, stated honestly.
+- **One deadline.** ERC-8183 escrows still accept a verdict after the refund has opened, so whichever
+  transaction lands first would decide who is paid. The evaluators in this repository settle nothing from
+  that moment on, and the service stops 30 seconds earlier ([docs/CONFORMANCE.md](docs/CONFORMANCE.md)).
 - All outbound fetches pass an SSRF denylist + timeout + size cap. Reentrancy-guarded,
   SafeERC20, checks-effects-interactions throughout.
 
@@ -405,6 +413,9 @@ chunks to stay inside RPC limits.
   text presence/length, HTTP). Subjective quality is out of scope for the trust path; the
   intended path for contested/subjective work is escalation to a dispute layer (e.g. UMA /
   GenLayer Internet Court), not an LLM in the settlement path.
+- The deployed evaluators are older than this repository and cannot be upgraded. They have no settlement
+  deadline: a verdict signed before `expiredAt` can still be relayed after it, for up to a day, if the client has
+  not claimed the refund by then. `supersede`, which voids an earlier verdict, is in the source here and not in them.
 - ERC-8004 reputation: the first hook was written against an earlier ERC-8004 draft and could not write to
   the registries deployed today, so it has been removed from this repo. JudgeReputationHookV2 targets the deployed
   ReputationRegistry (v2.0.0) and is tested against its source. It counts only the judge's own verdicts, on

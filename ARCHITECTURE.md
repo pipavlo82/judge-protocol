@@ -62,6 +62,7 @@ Be the neutral judgment layer between agent Clients and Providers: given a job's
 - `JudgeEvaluator` is **non-upgradeable** (the spec warns against mid-job behavior change); a new version deploys a new address and clients opt in.
 - The judge only grades **provider-authored** content, bound to the on-chain commitment: it aborts unless `keccak256(deliverable) == submitted bytes32`.
 - All outbound fetches (deliverable resolution + http-endpoint checker) pass through an SSRF denylist (private/loopback/link-local/metadata ranges), a timeout, and a size cap.
+- **Settlement deadline**: from the moment the escrow opens `claimRefund`, `JudgeEvaluator` settles nothing (`SettlementClosed`), because the escrow itself would still accept a verdict and the first transaction to land would decide who is paid. The service stops signing and sending 30 seconds before it. Added 2026-12-29; the contracts deployed before that do not have the on-chain check.
 - Reentrancy: all state-changing paths `nonReentrant`; SafeERC20 for token movement; CEI ordering.
 - **Criteria registration** (`registerCriteria`) is the judge's own consistency check, not a promise the
   client can enforce: only a signer or the owner can call it, write-once, only while the job is Open or

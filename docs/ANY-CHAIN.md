@@ -7,7 +7,7 @@ stack in one script:
    "Judge Test Dollar (no value)" that anyone can mint;
 2. the ERC-8183 escrow Judge serves on Arc (`contracts/vendor/erc8183-escrow`, ArcBounty's MIT copy of the code
    Circle runs on Arc testnet), behind an ERC1967 proxy, fees 0;
-3. `JudgeEvaluator`, unchanged;
+3. `JudgeEvaluator`, the same source for every chain;
 4. `JudgeReputationHookV2`, if the chain has the ERC-8004 registries, whitelisted on the escrow. It records each
    verdict as ERC-8004 feedback for the provider's agent.
 
@@ -19,13 +19,17 @@ hand it to a multisig for anything more.
 The ERC-8183 authors keep their working code in [erc-8183/base-contracts](https://github.com/erc-8183/base-contracts).
 At commit `142e669` its `getJob` returns a 13-field Job (per-job token, ERC-8004 agent id, claim settlement, payout
 receiver) instead of the 9-field one on eips.ethereum.org, so `JudgeEvaluator` cannot read its jobs.
-`contracts/src/JudgeEvaluatorBaseLayout.sol` is the same contract with only the job read changed;
+`contracts/src/JudgeEvaluatorBaseLayout.sol` is the same contract with the job read changed. That layout also says when
+the work was submitted, so it refuses a verdict signed before that, and its escrow opens the refund of submitted work
+an hour after `expiredAt` (`EVALUATION_GRACE_PERIOD`), so its settlement deadline is that later time.
 `judge-service/test/evaluator-layouts.test.js` checks that the two files differ nowhere else, and
 `contracts/test/JudgeEvaluatorBaseLayout.t.sol` runs Judge end to end on that code (pass pays the provider, fail
-refunds the client, wrong evaluator and late criteria are refused). `JudgeEvaluator.sol` itself is unchanged, so it
-still matches the deployed, Sourcify-verified contracts. Not deployed anywhere yet, and the judge service still reads
-the published layout: deploy this contract and teach the service the new `getJob` when an escrow on that code goes
-live.
+refunds the client, wrong evaluator and late criteria are refused). It is not deployed anywhere yet, and the judge
+service still reads the published layout: deploy this contract and teach the service the new `getJob` when an escrow on
+that code goes live.
+
+Both files are newer than the contracts on Arc, which were built from earlier commits (`f6148e2` on mainnet) and cannot
+be upgraded. Their exact sources are on Sourcify.
 
 ## Deploy
 

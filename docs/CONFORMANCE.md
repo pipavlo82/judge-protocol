@@ -12,6 +12,7 @@ copied from it, do not follow four of them; the matrix below shows where each li
 
 - A failed rule is a difference from the draft, not by itself a vulnerability. Several are deliberate design choices,
   and the notes below say which ones can move money.
+- The second table of the matrix is about a proposed rule, not the draft, and is kept apart from the counts.
 - The draft can still change. The suite follows `ERCS/erc-8183.md` at commit `a078cab` (ethereum/ERCs).
 - Forked at the blocks given above the table. A later upgrade of an upgradeable escrow can change its column.
 - On Arc, the tests put a standard ERC-20 at the USDC address (`0x3600...`), because a local fork cannot move Arc's
@@ -70,6 +71,36 @@ provider. The provider may reject an Open job. Submitted work becomes refundable
 money is involved, since an Open job holds none). Outside the draft's scope, the contract can also be paused by its
 admin, and while paused the admin can withdraw escrowed tokens (`emergencyWithdraw`).
 
+## Proposed, not in the draft: one deadline for submitted work
+
+The draft opens `claimRefund` at `expiredAt` and does not say that `complete` and `reject` stop there. So once a
+submitted job reaches that time, the evaluator can still pay the provider and the client can already take the money
+back, and whichever transaction lands first decides. A rule that closes this was proposed on Ethereum Magicians
+([t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516)): `complete` and `reject`
+revert from `settleBy` on, `claimRefund` reverts before it, and `settleBy` is `expiredAt` or a later time that is fixed
+at creation and readable from the job.
+
+Six tests (`test_proposed_*`) check it one second before the deadline, at the deadline, and with both calls in one
+block, in both orders. They are never part of the counts above: an escrow that fails them still follows the draft.
+Measured on 2026-12-28 on forks of the live escrows (second table of [conformance-matrix.md](conformance-matrix.md)):
+
+- At the deadline, `complete` still paid the provider on all 8 implementations.
+- On 7 of the 8, the order of two transactions in one block decided who was paid. G2 Jobs is the exception: it never
+  refunds submitted work, so both orders end the same way.
+- Virtuals (15 minutes) and base-contracts (1 hour) open the refund later than `expiredAt`. That moves the race; it does
+  not remove it.
+- The rule breaks nothing in the draft. The escrow written from the Specification passes the draft's 30 tests with and
+  without it (`SpecEscrowSettleBy` in `contracts/test/conformance/helpers/SpecEscrow.sol`), and passes these six only
+  with it. Six violations of the rule, planted one at a time, each make at least one of them fail.
+
+The rule has a cost, which its author names too: an evaluator that is late can no longer pay a provider whose work was
+good. The job needs a deadline that leaves time for a ruling.
+
+An evaluator can hold the deadline itself, whatever its escrow does. In this repository `JudgeEvaluator`,
+`JudgeEvaluatorBaseLayout` and `JudgeDeterministicPolicy` settle nothing from the deadline on
+(`contracts/test/SettlementDeadline.t.sol`, `ArcMainnetFork.t.sol`, `JudgeOnBnbKernelFork.t.sol`), and the judge service
+stops signing and sending 30 seconds before it. The contracts deployed so far are older and do not have this check.
+
 ## Run it
 
 ```bash
@@ -78,11 +109,11 @@ forge test --match-path 'test/conformance/*'                    # the suite's ow
 ERC8183_CONFORMANCE=1 forge test --match-contract ConformanceReferenceImplementation -vv
 ERC8183_CONFORMANCE=1 ARC_TESTNET_RPC=https://rpc.testnet.arc.io ARC_MAINNET_RPC=https://rpc.mainnet.arc.io \
   BASE_RPC=https://mainnet.base.org forge test --match-path 'test/conformance/*'
-node script/conformance-matrix.mjs > ../docs/conformance-matrix.md   # regenerate the table
+node script/conformance-matrix.mjs > ../docs/conformance-matrix.md   # regenerate both tables
 ```
 
 Each target skips unless `ERC8183_CONFORMANCE=1` is set, and a fork target also skips without its RPC variable, so a
-failing rule never breaks the build.
+failing rule never breaks the build. The six tests of the proposed deadline also need `ERC8183_PROPOSED=1`.
 
 ## Add an implementation
 
@@ -93,6 +124,7 @@ Write a contract in `contracts/test/conformance/Targets.t.sol` that inherits the
 - `ArcFork`: a deployment on Arc paid in Arc USDC; give it the RPC variable, the chain id and the escrow address.
 - For anything else, implement the calls in `ERC8183Conformance.sol` (`_createJobData`, `_setBudgetData`, `_fundData`,
   `_submitData`, `_completeData`, `_rejectData`, `_claimRefundData`, `_job`, `_giveTokens`).
+- If a refund of submitted work opens later than `expiredAt`, override `_settleBy(jobId)` with that time.
 
 Then add a column for it in `contracts/script/conformance-matrix.mjs`. The tests themselves never change per
 implementation.
