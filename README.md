@@ -39,7 +39,7 @@ rule of the draft is a Foundry test, run on a fork against any deployment. Re-me
 reference code, Circle's Arc testnet escrow and ArcBounty's Arc mainnet escrow pass 25 of 29, G2 Jobs and BNB Chain's
 escrow 28 and Virtuals' AgenticCommerceV3 on Base 22, with what each difference means and which ones can move money. The reference
 fix first proposed in ethereum/ERCs#2144 passes 29 of 29, and the PR narrowed to the expectedBudget check passes 26;
-the settlement deadline proposed in ethereum/ERCs#2439 passes every test of that rule as the PR states it, and the PR's limit
+the settlement deadline proposed in ethereum/ERCs#2439 passes all nine tests of that rule, and the PR's limit
 on `submit` came out of these tests;
 the ERC-8183 authors' own repository (erc-8183/base-contracts at
 `142e669`) passes 23, each difference being a place where its `eip.md` has moved past the published text.
@@ -274,7 +274,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         779 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         793 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -309,14 +309,15 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **779/779 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
+- ✅ **793/793 contract tests** (`cd contracts && forge test`): 118 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 60 for the arbitrator,
-  64 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 444 for the ERC-8183 conformance
+  64 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 452 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
   settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
-  implementation pays the evaluator fee only on completion. 241 of the 444 are the same rules run on seven escrows of which
-  the suite is told only the address, and 70 check the hook tests and show what the two ways of calling a hook do to a job. 11 tests hold the evaluators to the settlement deadline:
-  from the moment a refund opens, no verdict settles. 31 are the evaluator profile: ten checks on JudgeEvaluator, the
+  implementation pays the evaluator fee only on completion. 242 of the 452 are the same rules run on seven escrows of which
+  the suite is told only the address, 70 check the hook tests and show what the two ways of calling a hook do to a job, and 6
+  check the test of the view that names a later deadline. 17 tests hold the evaluators to the settlement deadline:
+  from the moment a refund opens, no verdict settles, also where the escrow names a later time than `expiredAt`. 31 are the evaluator profile: ten checks on JudgeEvaluator, the
   same ten on a small correct evaluator, and 11 that plant a mistake in it, or none, and name the checks that must fail.
   Evaluator: full lifecycle, both settlement paths, and attack paths: bad signer, double-resolution, pause, criteria mismatch, stale verdict, threshold enforcement,
   criteria-registration gating and withdraw auth. Five came from the pre-deployment review (see ARCHITECTURE.md): renouncing ownership
@@ -385,7 +386,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 779/779, plus 43 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 793/793, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 363/363

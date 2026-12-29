@@ -21,7 +21,9 @@ At commit `142e669` its `getJob` returns a 13-field Job (per-job token, ERC-8004
 receiver) instead of the 9-field one on eips.ethereum.org, so `JudgeEvaluator` cannot read its jobs.
 `contracts/src/JudgeEvaluatorBaseLayout.sol` is the same contract with the job read changed. That layout also says when
 the work was submitted, so it refuses a verdict signed before that, and its escrow opens the refund of submitted work
-an hour after `expiredAt` (`EVALUATION_GRACE_PERIOD`), so its settlement deadline is that later time.
+an hour after `expiredAt` (`EVALUATION_GRACE_PERIOD`), so its settlement deadline is that later time. Any other escrow that
+gives its evaluator longer than `expiredAt` can say so in `settleBy(jobId)`, the view proposed in ethereum/ERCs#2439: both
+contracts ask for it.
 `judge-service/test/evaluator-layouts.test.js` checks that the two files differ nowhere else, and
 `contracts/test/JudgeEvaluatorBaseLayout.t.sol` runs Judge end to end on that code (pass pays the provider, fail
 refunds the client, wrong evaluator and late criteria are refused). It is not deployed anywhere yet, and the judge

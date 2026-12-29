@@ -43,7 +43,8 @@ before(async () => {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
-  const out = execFileSync(foundry("forge"), ["script", "test/conformance/helpers/DeployLocalTargets.s.sol", "--rpc-url", RPC, "--broadcast", "--unlocked", "--sender", SENDER, "--json"], {
+  // --slow sends them one by one. All at once, 5 of 20 runs on a busy machine lost a transaction, and forge waited for it forever.
+  const out = execFileSync(foundry("forge"), ["script", "test/conformance/helpers/DeployLocalTargets.s.sol", "--rpc-url", RPC, "--broadcast", "--slow", "--unlocked", "--sender", SENDER, "--json"], {
     cwd: join(root, "contracts"), encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, FOUNDRY_BROADCAST: join(tmp, "broadcast") },
   });
@@ -150,7 +151,7 @@ test("the proposed rules never decide the draft's count, and fail the run only w
   const with_ = measure("pr2144", "--proposed");
   assert.equal(with_.code, 1);
   assert.deepEqual(with_.shall, { passed: 29, of: 29 });
-  assert.deepEqual(with_.proposed, { passed: 3, of: PROPOSED.length });
+  assert.deepEqual(with_.proposed, { passed: 4, of: PROPOSED.length });
 });
 
 // ── hooks: optional in the draft, so only when asked for, and counted apart ──

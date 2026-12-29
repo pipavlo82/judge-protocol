@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: CC0-1.0
-// The reference implementation as proposed in ethereum/ERCs PR #2439 (babyblueviper1/ERCs at commit ba3ec88), section
+// The reference implementation as proposed in ethereum/ERCs PR #2439 (babyblueviper1/ERCs at commit 9c6e8dd), section
 // "Reference Implementation", AgenticCommerce.sol, renamed AgenticCommercePR2439 so it can sit beside the others: the
-// published code plus the settlement deadline in complete and reject, and submit closed from expiredAt on. The ERC is
+// published code, except that submit, complete, and reject of a Funded or Submitted job close at expiredAt. The ERC is
 // released under CC0. Used only by the conformance tests.
 pragma solidity ^0.8.28;
 
@@ -271,7 +271,7 @@ contract AgenticCommercePR2439 is Initializable, AccessControlUpgradeable, Reent
             if (msg.sender != job.client) revert Unauthorized();
         } else if (job.status == JobStatus.Funded || job.status == JobStatus.Submitted) {
             if (msg.sender != job.evaluator) revert Unauthorized();
-            if (job.status == JobStatus.Submitted && block.timestamp >= job.expiredAt) revert WrongStatus();
+            if (block.timestamp >= job.expiredAt) revert WrongStatus();
         } else {
             revert WrongStatus();
         }

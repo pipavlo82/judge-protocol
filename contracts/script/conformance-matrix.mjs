@@ -25,7 +25,7 @@ export const TARGETS = [
   ["ConformanceReferencePR2144", "ERC reference code as proposed in ethereum/ERCs#2144", null],
   ["ConformanceReferencePR2144Narrowed", "the same PR narrowed to the expectedBudget check (56c28eb)", null],
   ["ConformanceBaseContracts142e669", "erc-8183/base-contracts at 142e669", null],
-  ["ConformanceReferencePR2439", "ERC reference code as proposed in ethereum/ERCs#2439 (ba3ec88)", null],
+  ["ConformanceReferencePR2439", "ERC reference code as proposed in ethereum/ERCs#2439 (9c6e8dd)", null],
 ];
 
 // Each test, the rule it checks (quoted or paraphrased from the Specification section) and whether it is a SHALL.
@@ -95,7 +95,8 @@ export const PROPOSED = [
   ["test_proposed_claimRefund_opensAtSettleBy", "claimRefund of submitted work succeeds at settleBy"],
   ["test_proposed_oneBlock_theOrderDoesNotDecideWhoIsPaid", "complete and claimRefund in one block at settleBy: either order ends the same way"],
   ["test_proposed_submit_revertsFromExpiredAt", "submit reverts at expiredAt (our addition, in ethereum/ERCs#2439 since d8bbfe7)"],
-  ["test_proposed_reject_ofAFundedJobRevertsFromExpiredAt", "reject of a Funded job reverts at expiredAt (asked for in ethereum/ERCs#2439 on 2026-12-29)"],
+  ["test_proposed_reject_ofAFundedJobRevertsFromExpiredAt", "reject of a Funded job reverts at expiredAt (achemperety's addition, in ethereum/ERCs#2439 since 9c6e8dd)"],
+  ["test_proposed_settleBy_saysWhenTheRefundOpensIfLater", "settleBy(jobId) says when the refund of submitted work opens, if that is later than expiredAt (in ethereum/ERCs#2439 since 9c6e8dd)"],
 ];
 
 // Where each target keeps the evaluator's deadline (_settleBy in its test contract).

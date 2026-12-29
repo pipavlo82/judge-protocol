@@ -236,9 +236,9 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (job.evaluator != address(this)) revert JobNotSubmitted();
-        // From expiredAt on the escrow refunds the client, and it would still accept a verdict too. A verdict settles
-        // strictly before that, so a job is never decided by which of two transactions lands first.
-        if (block.timestamp >= job.expiredAt) revert SettlementClosed();
+        // From here on the escrow refunds the client, and it may still accept a verdict too. A verdict settles strictly
+        // before that, so a job is never decided by which of two transactions lands first.
+        if (block.timestamp >= _settleBy(v.jobId, job.expiredAt)) revert SettlementClosed();
         // Unreachable against an escrow that moves the job out of Submitted in the same call (as
         // Circle's and the reference escrow do): the status check above fires first. Kept as a guard
         // for an escrow that does not.
@@ -275,6 +275,16 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
             rejectedCount++;
             acp.reject(v.jobId, v.evidenceHash, "");
         }
+    }
+
+    /// @dev When a verdict on this job stops counting. ethereum/ERCs#2439 has an escrow whose refund of submitted work opens
+    ///      later than expiredAt say so in settleBy(jobId). `earliest` is what holds without such an answer; the rule knows
+    ///      no earlier time, so an answer before it does not count.
+    function _settleBy(uint256 jobId, uint256 earliest) internal view returns (uint256) {
+        (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("settleBy(uint256)", jobId));
+        if (!ok || ret.length != 32) return earliest;
+        uint256 answer = abi.decode(ret, (uint256));
+        return answer > earliest ? answer : earliest;
     }
 
     function _hashVerdict(Verdict calldata v) internal pure returns (bytes32) {

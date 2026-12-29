@@ -39,7 +39,7 @@ money: [what each difference means](../docs/CONFORMANCE.md#what-each-difference-
 | `--token 0x...` | The token it pays in. Needed only if the escrow does not say, or knows more than one. |
 | `--block N` | Measure at this block instead of the newest one. |
 | `--hooks` | Also run 19 tests of the draft's [optional hooks](../docs/CONFORMANCE.md#hooks-optional-in-the-draft), for an escrow that has them. They never count towards the 29. |
-| `--proposed` | Also run eight tests of [a deadline for submitted work](../docs/CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work). The draft does not have that rule, so they never count towards the 29. |
+| `--proposed` | Also run nine tests of [a deadline for submitted work](../docs/CONFORMANCE.md#proposed-not-in-the-draft-one-deadline-for-submitted-work). The draft does not have that rule, so they never count towards the 29. |
 | `--json` | Print the result as JSON. |
 
 | Exit code | Meaning |
@@ -76,7 +76,8 @@ something changes, for example after an upgrade. Later steps can read `measured`
 `unmeasured`.
 
 To check an escrow before it is deployed, start `anvil` in the same job, deploy to it, and give
-`rpc-url: http://127.0.0.1:8545`. This repository does both: [conformance.yml](../.github/workflows/conformance.yml) checks
+`rpc-url: http://127.0.0.1:8545`. If you deploy with `forge script`, add `--slow`: a script that sends many transactions at once
+can lose one in anvil on a busy machine, and then waits for it forever. This repository does both: [conformance.yml](../.github/workflows/conformance.yml) checks
 five live escrows, and the conformance job in [ci.yml](../.github/workflows/ci.yml) one on anvil.
 
 ## In your own Foundry project
