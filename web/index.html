@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://rpc.testnet.arc.io https://rpc.mainnet.arc.io https://judge-protocol-api.vercel.app; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://rpc.testnet.arc.io https://rpc.mainnet.arc.io https://judge-protocol-api.vercel.app https://judge-protocol-api-mainnet.vercel.app; base-uri 'none'; form-action 'none'">
 <title>Judge Protocol: verifiable verdicts for ERC-8183 agent escrow on Arc testnet</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="description" content="A neutral, deterministic evaluator for ERC-8183 agent job escrow on Arc testnet. Recompute its verdicts yourself, in your own browser, from public chain data.">
@@ -79,13 +79,13 @@
 
   <h2>Verify a verdict yourself</h2>
   <p class="note">
-    This page holds no secrets. It reads the job from Circle's canonical ERC-8183 contract, finds the
+    This page holds no secrets. It reads the job from <span id="escrow-name">Circle's canonical ERC-8183 contract</span>, finds the
     provider's own <code>submit()</code> transaction and its on-chain commitment, re-derives every hash
     locally with an audited keccak256, re-runs the deterministic checks, and compares the result with the
     signed verdict recorded on chain. If the judge had lied about anything recomputable, a check below would
-    fail. You rely on two things: the chain data (on this site it arrives through a read-only relay at
+    fail. You rely on two things: the chain data <span id="chain-path">(on this site it arrives through a read-only relay at
     <code>/api/rpc</code>; open <a href="?rpc=direct">?rpc=direct</a> to read <code>rpc.testnet.arc.io</code>
-    yourself) and this page's code, which is open source in <code>web/</code> and runs unchanged from a
+    yourself)</span> and this page's code, which is open source in <code>web/</code> and runs unchanged from a
     local checkout (<code>python3 -m http.server --directory web</code>).
   </p>
   <div class="row" style="margin:12px 0">
@@ -115,9 +115,9 @@
   <footer>
     <div id="addrs"></div>
     <div style="margin-top:7px">
-      keccak256 by <code>@noble/hashes</code> (MIT), vendored locally. No CDN, no analytics. Chain reads on
+      keccak256 by <code>@noble/hashes</code> (MIT), vendored locally. No CDN, no analytics. <span id="relay-note">Chain reads on
       this site pass through a read-only relay at <code>/api/rpc</code> (source: <code>web/api/rpc.js</code>);
-      <a href="?rpc=direct">?rpc=direct</a> reads the Arc RPC directly. <span id="funds-note">Arc testnet only, no real funds.</span>
+      <a href="?rpc=direct">?rpc=direct</a> reads the Arc RPC directly.</span> <span id="funds-note">Arc testnet only, no real funds.</span>
     </div>
   </footer>
 </div>

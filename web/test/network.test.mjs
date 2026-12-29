@@ -22,14 +22,14 @@ test('the default is Arc testnet, read through the site relay', async () => {
   assert.equal(c.judgeApi, 'https://judge-protocol-api.vercel.app');
 });
 
-test('?network=arc-mainnet reads the Arc mainnet judge straight from Arc\'s public RPC, with no hosted judge', async () => {
+test('?network=arc-mainnet reads the Arc mainnet judge straight from Arc\'s public RPC and asks the mainnet judge for rulings', async () => {
   const c = await cfgFor('?network=arc-mainnet');
   assert.equal(c.network, 'arc-mainnet');
   assert.equal(c.chainId, 5042);
   assert.equal(c.rpc, 'https://rpc.mainnet.arc.io', 'the site relay only forwards testnet calls');
   assert.equal(c.judge, '0xC9de51A6b440D834D05e22d0D500F41Df1B56321');
   assert.equal(c.acp, '0x64cA39Fc57315D0D488acCaC07c37C6E841CD058');
-  assert.equal(c.judgeApi, null, 'the hosted judge rules on testnet only');
+  assert.equal(c.judgeApi, 'https://judge-protocol-api-mainnet.vercel.app', 'never the testnet judge, which cannot see a mainnet job');
   assert.equal(c.hook, null);
   assert.deepEqual(c.knownJobs, [17, 16]);
   assert.equal((await cfgFor('?rpc=direct&network=arc-mainnet')).network, 'arc-mainnet', 'any position in the query');

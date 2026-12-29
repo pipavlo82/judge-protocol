@@ -26,10 +26,11 @@ set($('#measure'), MEASURED.map(([a, b, c]) => el('tr', {}, [
 ])));
 
 const MAINNET_LIMITS = 'On Arc mainnet since 2026-09-28. Circle has no ERC-8183 contract on Arc mainnet, so the judge '
-  + 'serves the escrow ArcBounty deployed there, the same code Circle runs on Arc testnet. Its only rulings so far '
-  + 'are two zero-budget '
-  + 'test jobs of our own (jobs 16 and 17), and the hosted judge still rules on Arc testnet only, so nobody can '
-  + 'ask it for a mainnet ruling from this page yet. Deterministic checks cover objective, structured '
+  + 'serves the escrow ArcBounty deployed there, the same code Circle runs on Arc testnet. After a provider submits, '
+  + 'anyone can ask the judge to rule (judge-protocol-api-mainnet.vercel.app), and a daily sweep catches recent jobs '
+  + 'nobody asked about. It is best effort with no uptime guarantee; if it never rules, claimRefund after the job '
+  + 'expires returns the client\'s funds. Its only rulings so far are two zero-budget test jobs of our own '
+  + '(jobs 16 and 17): no outside team has used it on mainnet yet. Deterministic checks cover objective, structured '
   + 'deliverables; subjective quality is deliberately out of scope for the trust path.';
 set($('#limits'), [
   el('strong', { text: 'Honest limits. ' }),
@@ -66,8 +67,13 @@ set($('#limits'), [
 }
 
 /* ----------------------------- network labels ----------------------------- */
-// The header tag and the footer's funds note follow the network the page reads, so the mainnet view never says
-// testnet. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
+// The header tag, the footer's funds note and the lines about where the data comes from follow the network the page
+// reads. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
+if (CFG.network === 'arc-mainnet') {
+  set($('#escrow-name'), [el('span', { text: 'the ERC-8183 escrow ArcBounty deployed on Arc mainnet' })]);
+  set($('#chain-path'), [el('span', { text: `(this view reads ${CFG.directRpc} straight from your browser, with no relay)` })]);
+  set($('#relay-note'), []);
+}
 {
   set($('#net-tag'), [el('span', { text: `${CFG.label.toUpperCase()} · CHAIN ${CFG.chainId}` })]);
   set($('#funds-note'), [el('span', { text: CFG.network === 'arc-mainnet'
@@ -248,7 +254,7 @@ function renderAwaiting(r) {
   ])]);
 }
 
-// The ask-the-judge button needs a hosted judge on this network; there is none on Arc mainnet yet.
+// The ask-the-judge button needs a hosted judge on this network.
 function askTheJudge(btn, status) {
   if (CFG.judgeApi) {
     return [

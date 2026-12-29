@@ -14,7 +14,7 @@ const builder = await import(new URL("builder.js", WEB).href);
 const app = await import(new URL("app.js", WEB).href); // pure helpers only: parsing, hashing, validation
 const { NETWORKS } = app;
 const NETWORK_IDS = Object.keys(NETWORKS);
-const RULING_NETWORKS = NETWORK_IDS.filter((n) => NETWORKS[n].judgeApi); // the verifier asks for rulings on these only
+const RULING_NETWORKS = ["arc-testnet"]; // a mainnet ruling moves real money, so an agent cannot ask for one here
 const CRITERIA_DOC = new URL("../../docs/CRITERIA.md", import.meta.url);
 const VERIFIER = "https://judge-protocol-verifier.vercel.app";
 const MAX = builder.MAX_DELIVERABLE_BYTES;
