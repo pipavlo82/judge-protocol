@@ -6,6 +6,7 @@ import "./ERC8183Conformance.sol";
 import "./reference/AgenticCommerce.sol";
 import "./reference/AgenticCommercePR2144.sol";
 import "./reference/AgenticCommercePR2144Narrowed.sol";
+import "./reference/AgenticCommercePR2439.sol";
 import "../../src/mocks/MockUSDC.sol";
 import "./helpers/SpecEscrow.sol";
 
@@ -201,6 +202,37 @@ contract ConformanceReferencePR2144Narrowed is ReferenceShapes {
 
     function _fundData(uint256 jobId, uint256 expected) internal pure override returns (bytes memory) {
         return abi.encodeWithSignature("fund(uint256,uint256,bytes)", jobId, expected, bytes(""));
+    }
+}
+
+/// @notice The reference implementation as proposed in ethereum/ERCs PR #2439 at 01307a18 (vendored under ./reference, CC0):
+///         the published reference, except that complete and reject of submitted work revert from expiredAt on. Expected:
+///         all six tests of that rule, and the same four departures from the draft as the published reference. Runs only
+///         with ERC8183_CONFORMANCE=1 like the other measured implementations.
+contract ConformanceReferencePR2439 is ReferenceShapes {
+    MockUSDC internal usdc;
+    address internal escrow;
+
+    function _setUpTarget() internal override returns (bool) {
+        usdc = new MockUSDC();
+        AgenticCommercePR2439 impl = new AgenticCommercePR2439();
+        escrow = address(new ERC1967Proxy(address(impl),
+            abi.encodeCall(AgenticCommercePR2439.initialize, (address(usdc), makeAddr("treasury")))));
+        return true;
+    }
+
+    function _escrow() internal view override returns (address) {
+        return escrow;
+    }
+
+    function _token() internal view override returns (address) {
+        return address(usdc);
+    }
+
+    function _giveTokens(address who, uint256 amount) internal override {
+        usdc.mint(who, amount);
+        vm.prank(who);
+        usdc.approve(escrow, type(uint256).max);
     }
 }
 

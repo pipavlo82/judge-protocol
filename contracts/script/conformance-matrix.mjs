@@ -14,7 +14,7 @@ const RPC = {
 };
 
 // The targets, in column order, with what each one is and the chain it was read from.
-const TARGETS = [
+export const TARGETS = [
   ["ConformanceReferenceImplementation", "ERC reference code", null],
   ["ConformanceCircleArcTestnet", "Circle, Arc testnet", "ARC_TESTNET_RPC"],
   ["ConformanceArcBountyArcMainnet", "ArcBounty, Arc mainnet", "ARC_MAINNET_RPC"],
@@ -23,6 +23,7 @@ const TARGETS = [
   ["ConformanceReferencePR2144", "ERC reference code as proposed in ethereum/ERCs#2144", null],
   ["ConformanceReferencePR2144Narrowed", "the same PR narrowed to the expectedBudget check (56c28eb)", null],
   ["ConformanceBaseContracts142e669", "erc-8183/base-contracts at 142e669", null],
+  ["ConformanceReferencePR2439", "ERC reference code as proposed in ethereum/ERCs#2439", null],
 ];
 
 // Each test, the rule it checks (quoted or paraphrased from the Specification section) and whether it is a SHALL.
@@ -67,10 +68,11 @@ export const PROPOSED = [
   ["test_proposed_claimRefund_revertsBeforeSettleBy", "claimRefund of submitted work reverts one second before settleBy"],
   ["test_proposed_claimRefund_opensAtSettleBy", "claimRefund of submitted work succeeds at settleBy"],
   ["test_proposed_oneBlock_theOrderDoesNotDecideWhoIsPaid", "complete and claimRefund in one block at settleBy: either order ends the same way"],
+  ["test_proposed_submit_revertsFromExpiredAt", "submit reverts at expiredAt (our addition, not in that post)"],
 ];
 
 // Where each target keeps the evaluator's deadline (_settleBy in its test contract).
-const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt + 1 hour"];
+export const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt + 1 hour", "expiredAt"];
 
 function runForge() {
   const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1" };
