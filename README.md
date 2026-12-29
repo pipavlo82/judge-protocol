@@ -310,6 +310,9 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   deadline (see Known limits). `script/DeployArcMainnet.s.sol`
   refuses any other chain, any escrow with another Job layout and any owner but the declared one. Gas
   on mainnet: the deployment cost 0.037 USDC, a full judged job about 0.017.
+- ✅ **Other EVM chains**: one script puts the whole stack on a chain that has no ERC-8183 escrow
+  ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). Five fork tests run it on Avalanche's C-Chain and Fuji with the chain's own
+  USDC and ERC-8004 registries. It is not deployed on Avalanche yet.
 - ✅ **349/349 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
@@ -357,7 +360,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 417/417, plus 35 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 417/417, plus 40 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 349/349
