@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -39,11 +40,21 @@ async function judge(description, content, jobId) {
   }
 }
 
+/** The requests go in as a file. As spawnSync input, the pipe was once left open on macOS and both sides waited forever. */
 function adapter(requests) {
-  const out = spawnSync("python3", [path.join(PROFILE, "adapter.py"), "--evaluate"], {
-    input: JSON.stringify(requests), encoding: "utf8", maxBuffer: 64 << 20, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  if (out.status !== 0) throw new Error(out.stderr);
-  return JSON.parse(out.stdout);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rvr-crosscheck-"));
+  const file = path.join(dir, "requests.json");
+  fs.writeFileSync(file, JSON.stringify(requests));
+  const stdin = fs.openSync(file, "r");
+  try {
+    const out = spawnSync("python3", [path.join(PROFILE, "adapter.py"), "--evaluate"], {
+      stdio: [stdin, "pipe", "pipe"], encoding: "utf8", maxBuffer: 64 << 20, timeout: 60_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" } }); // Windows reads stdin in another encoding
+    if (out.status !== 0) throw new Error(out.error?.message ?? out.stderr);
+    return JSON.parse(out.stdout);
+  } finally {
+    fs.closeSync(stdin);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
