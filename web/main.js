@@ -1,6 +1,6 @@
 // Page wiring. All rendering goes through textContent-based helpers because job
 // descriptions and RPC errors are attacker-controlled strings.
-import { CFG, judgeStats, verifyJob, acpJobCounter, parseJobId } from './app.js';
+import { CFG, judgeStats, verifyJob, acpJobCounter, parseJobId, tooLateToAsk } from './app.js';
 import { present, pasteHeadline } from './present.js';
 import { MEASURED } from './measurement.js';
 import { el, set, safeLink } from './ui.js';
@@ -207,6 +207,9 @@ function renderResult(r) {
   set($('#result'), [box]);
 }
 
+// Answers after which asking again can't help: the page reads the job once more and shows where it stands.
+const SETTLED_ANSWERS = ['judged', 'already-judged', 'expired', 'closed'];
+
 function renderAwaiting(r) {
   const p = present(r);
   const status = el('div', { class: 'note' });
@@ -223,7 +226,7 @@ function renderAwaiting(r) {
         : out.result === 'already-judged' ? 'Already ruled. Re-checking it now…'
           : `The judge answered: ${out.result || 'error'}${out.reason ? `, ${out.reason}` : out.error ? `, ${out.error}` : ''}.`;
       set(status, [el('span', { text: said })]);
-      if (out.result === 'judged' || out.result === 'already-judged') setTimeout(run, 1500);
+      if (SETTLED_ANSWERS.includes(out.result)) setTimeout(run, 1500);
       else btn.disabled = false;
     } catch (e) {
       set(status, [el('span', { text: `Could not reach the judge: ${e.message}` })]);
@@ -241,7 +244,7 @@ function renderAwaiting(r) {
         el('div', { class: 'note', text: p.note }),
       ]),
     ]),
-    ...askTheJudge(btn, status),
+    ...(p.canRequestRuling ? askTheJudge(btn, status) : []),
   ])]);
 }
 
@@ -275,7 +278,7 @@ async function run() {
   try {
     const r = await verifyJob(id);
     if (r.error) errBox('Cannot verify', r.error);
-    else if (r.awaiting) renderAwaiting(r);
+    else if (r.awaiting) renderAwaiting({ ...r, awaiting: { ...r.awaiting, tooLate: await tooLateToAsk(r) } });
     else renderResult(r);
   } catch (e) {
     errBox('Error', e.message);

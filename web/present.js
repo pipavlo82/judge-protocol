@@ -10,6 +10,8 @@ const STATES = {
   error: ['ERROR', 'var(--bad)', 'could not read this job'],
 };
 
+const utc = (seconds) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+
 function incompleteText(r) {
   const i = r.incomplete || {};
   switch (i.reason) {
@@ -50,6 +52,12 @@ export function present(r) {
         + `A ${kinds} check is a live network probe that nobody can replay later, so that one result rests on the judge.`
       : `this job uses ${kinds}, a live network probe that cannot be replayed; the checks below still ran.`;
   }
+  const tooLate = state === 'awaiting' && r.awaiting.tooLate;
+  if (tooLate) {
+    headline = 'TOO LATE TO START A RULING';
+    note = 'the judge needs more than a minute before the deadline to check and settle. '
+      + `From ${utc(r.job.expiredAt)} the client can take the escrow back with claimRefund.`;
+  }
   const src = r.deliverableSource;
   let sourceText = !src ? null
     : src === 'submit() calldata' ? "Deliverable read from the provider's submit() calldata"
@@ -64,7 +72,7 @@ export function present(r) {
     sourceText,
     incompleteText: state === 'incomplete' ? incompleteText(r) : null,
     canPaste: state === 'incomplete' && !!r.needsDeliverable,
-    canRequestRuling: state === 'awaiting',
+    canRequestRuling: state === 'awaiting' && !tooLate,
   };
 }
 

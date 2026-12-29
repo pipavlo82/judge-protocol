@@ -156,6 +156,27 @@ test('end to end: the real verifier and stats, routed through the real proxy, st
   assert.deepEqual(refusals, []);
 });
 
+test('a job still waiting for its ruling reads through the real proxy too', async () => {
+  const { fakeChain } = await import('./helpers/fake-chain.mjs');
+  const { synthJob } = await import('./helpers/synth.mjs');
+  const chain = fakeChain({ extraJobs: await synthJob({ id: 940300, criteria: { version: 1, checks: [{ kind: 'length', params: { min: 3 } }] },
+    content: 'Some deliverable text.', noVerdict: true }) });
+  globalThis.location = { hostname: 'judge-protocol-verifier.vercel.app', protocol: 'https:' };
+  const app = await import('../app.js?awaiting-via-proxy');
+  delete globalThis.location;
+  const refusals = [];
+  globalThis.fetch = async (url, init) => {
+    if (url !== '/api/rpc') return chain.fetch(url, init);
+    const res = await call('POST', init.body);
+    if (res.code !== 200) refusals.push(init.body);
+    const text = typeof res.payload === 'string' ? res.payload : JSON.stringify(res.payload);
+    return { ok: res.code === 200, status: res.code, text: async () => text };
+  };
+  const r = await app.verifyJob(940300);
+  assert.deepEqual(refusals, []);
+  assert.equal(app.outcome(r), 'awaiting', String(r.error || ''));
+});
+
 /* ------------------------------ round two nits ----------------------------- */
 test('an oversized request is refused from content-length, before the body is parsed', async () => {
   const sent = mockUpstream();
