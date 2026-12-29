@@ -29,6 +29,26 @@ rules and is the only one of the nine escrows with hooks that hands a hook the d
   ERC8183_POLICY_ADDRESS=<JudgeDeterministicPolicy>
   ```
 
+## Without a router: the evaluator and the hook from Arc
+
+The kernel accepts any evaluator address and any hook that answers ERC-165, and has no hook whitelist. So the two contracts
+Judge runs on Arc can take a job there as they are:
+
+```solidity
+kernel.createJob(provider, address(judgeEvaluator), expiredAt, description, address(judgeReputationHook));
+```
+
+A signed verdict then settles through `JudgeEvaluator.relay`, and `JudgeReputationHookV2` writes it to the ERC-8004
+ReputationRegistry on BSC as feedback for the provider's agent. `test/JudgeOnBnbEscrowFork.t.sol` does this on a fork of BSC
+mainnet, with the live kernel, its default token and the live ERC-8004 registries: a pass pays the provider, a reject refunds
+the client, both end up on the agent's record, and a verdict after the deadline is refused.
+
+This needed a change to the hook. The kernel follows the draft's text about hooks, and the hook could read only what the
+draft's reference code sends, so it recorded nothing here. It reads both now (`src/libraries/HookData.sol`).
+
+Which route to use depends on who the client is. A client on BNB's SDK expects a router and a policy, so use those (next
+sections). A client that calls the kernel itself can name the evaluator and the hook and needs neither.
+
 ## What settles a job, and what never does
 
 `check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key,
@@ -91,9 +111,15 @@ and the policy, whitelists the policy, and reads every role back before it print
   BSC_TESTNET_RPC=https://data-seed-prebsc-1-s1.bnbchain.org:8545 forge test --match-contract JudgeOnBnbKernelFork -vv
   ```
 
+- `test/JudgeOnBnbEscrowFork.t.sol`: 3 tests of the route without a router, on a fork of BSC mainnet:
+
+  ```bash
+  BSC_RPC=https://bsc-dataseed.bnbchain.org forge test --match-contract JudgeOnBnbEscrowFork -vv
+  ```
+
 ## Limits, stated plainly
 
-- Not deployed on BSC testnet or mainnet yet, and no BNB user has run a job through it.
+- Neither route is deployed on BSC testnet or mainnet yet, and no BNB user has run a job through one.
 - Tested against the real kernel on a fork, not yet through bnbagent-sdk's own client code end to end.
 - The SDK's `getDeliverableUrl` helper scans for the reference policy's `JobInitialised` log; this policy emits
   `SubmissionRecorded(jobId, deliverable)` instead, and the deliverable URL stays in the kernel's submit `optParams`.

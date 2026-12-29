@@ -109,9 +109,14 @@ reads `data` and was written for one of them does not work on the other:
 
 `contracts/test/conformance/HookDialects.t.sol` plays each of these, with one small hook written from the table and the same
 hook written from the reference code. Circle, ArcBounty and Virtuals accept only hooks that their admin has put on a list, so
-this concerns whoever writes or reviews a hook, not the jobs that are open today. Until the draft settles it, write a hook
-for the escrow it will run on, and try it there first. Our own JudgeReputationHookV2 reads the reference code's order, which
-is what the escrow it serves sends.
+this concerns whoever writes or reviews a hook, not the jobs that are open today. The text the ERC's authors keep in their own
+repository (`eip.md` in base-contracts, at `142e669`) already puts the caller first in every row, so that is probably where
+the draft is going.
+
+Until the draft settles it, a hook can read both. `contracts/src/libraries/HookData.sol` tells the two apart for `submit`,
+`complete` and `reject`, and never reverts. For `fund` nothing can: in the table its data is whatever the client passed. Our
+own JudgeReputationHookV2 read only the reference code's order and recorded nothing on BNB Chain's escrow. It reads both now
+([BNB.md](BNB.md)). The one deployed on Arc testnet is the earlier version, which is enough for the escrow it serves.
 
 **No gas limit (all but BNB Chain).** The draft says an escrow SHOULD limit the gas of a hook call. BNB Chain's gives each call
 1,000,000. On the other eight a hook gets nearly all the gas the caller sends, and the caller pays for it.
