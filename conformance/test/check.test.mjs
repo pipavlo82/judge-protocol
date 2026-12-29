@@ -150,7 +150,7 @@ test("the proposed rules never decide the draft's count, and fail the run only w
   const with_ = measure("pr2144", "--proposed");
   assert.equal(with_.code, 1);
   assert.deepEqual(with_.shall, { passed: 29, of: 29 });
-  assert.deepEqual(with_.proposed, { passed: 3, of: 7 });
+  assert.deepEqual(with_.proposed, { passed: 3, of: PROPOSED.length });
 });
 
 // ── hooks: optional in the draft, so only when asked for, and counted apart ──
