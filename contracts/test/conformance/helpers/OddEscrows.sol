@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "./HookedEscrow.sol";
 import "./SpecEscrow.sol";
 import "../../../src/mocks/MockUSDC.sol";
 
@@ -131,6 +132,13 @@ contract TwoTokenEscrow is TerseEscrow {
     }
 }
 
+/// @notice A kernel without hooks: it takes a hook's address, keeps it and never calls it, which the draft allows.
+contract DeafToHooksEscrow is HookedEscrow {
+    constructor(IERC20 token_) HookedEscrow(token_, Mistake.None, 0) {}
+
+    function _tell(bool, uint256, uint256, bytes memory) internal override {}
+}
+
 /// @notice Takes only evaluators it knows, and says so with a custom error.
 contract PickyEscrow {
     address public immutable paymentToken;
@@ -181,6 +189,31 @@ contract ForgingToken is MockUSDC {
         emit log_named_string("token", "\n##[error]another");
         emit log_named_string("extra", "\n::warning::a line of its own");
         return super.transferFrom(from, to, value);
+    }
+}
+
+/// @notice A token that hides what a provider was paid: asked for it, it answers with what Foundry's vm.skip sends. A test that
+///         passed the answer on would look skipped, and its rule as if it did not apply.
+contract SkippingToken is MockUSDC {
+    mapping(address => bool) private _isClient;
+    mapping(address => bool) private _wasPaid;
+
+    function approve(address spender, uint256 value) public override returns (bool) {
+        _isClient[msg.sender] = true;
+        return super.approve(spender, value);
+    }
+
+    function transfer(address to, uint256 value) public override returns (bool) {
+        _wasPaid[to] = true;
+        return super.transfer(to, value);
+    }
+
+    function balanceOf(address who) public view override returns (uint256) {
+        if (_wasPaid[who] && !_isClient[who]) {
+            bytes memory words = "FOUNDRY::SKIPno\n::error title=forged::a forged error";
+            assembly { revert(add(words, 32), mload(words)) }
+        }
+        return super.balanceOf(who);
     }
 }
 

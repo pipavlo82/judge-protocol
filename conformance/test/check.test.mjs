@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, TARGETS } from "../../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, TARGETS, NOT_HERE, verdict } from "../../contracts/script/conformance-matrix.mjs";
 import { foundry, checkCommit, clean } from "../check.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +64,7 @@ function expected(suite) {
   return Object.fromEntries([
     ...RULES.map(([t, rule]) => [t, cell(draft, rule, 2)]),
     ...PROPOSED.map(([t, rule]) => [t, cell(proposed, rule, 1)]),
+    ...HOOKS.map(([t, rule]) => [t, cell(draft, rule, 2)]),
   ]);
 }
 
@@ -77,7 +78,7 @@ for (const [name, suite, ...more] of [
   ["baseContracts", "ConformanceBaseContracts142e669", "--token"],
 ]) {
   test(`${name}: from the address alone, the same results as the target written for it`, () => {
-    const r = measure(name, "--proposed", ...(more.length ? ["--token", at.token] : []));
+    const r = measure(name, "--proposed", "--hooks", ...(more.length ? ["--token", at.token] : []));
     assert.equal(r.measured, true, r.why);
     assert.deepEqual(got(r), expected(suite));
   });
@@ -152,6 +153,58 @@ test("the proposed rules never decide the draft's count, and fail the run only w
   assert.deepEqual(with_.proposed, { passed: 3, of: 7 });
 });
 
+// ── hooks: optional in the draft, so only when asked for, and counted apart ──
+
+test("an escrow with the draft's hooks: every hook rule is followed, and the 29 are counted as before", () => {
+  const r = measure("hooked", "--hooks");
+  assert.equal(r.code, 0, JSON.stringify(r.rules?.filter((x) => x.why)));
+  assert.deepEqual(r.shall, { passed: 29, of: 29 });
+  assert.deepEqual(r.hooks, { passed: 18, of: 18, gasLimit: true });
+  assert.equal(measure("hooked").hooks, null, "not asked for, not counted");
+});
+
+test("the published reference code with hooks: what it does another way, without touching the draft's count", () => {
+  const args = ["--rpc", RPC, "--escrow", at.published, "--hooks", "--accept", FOUR.join(",")];
+  const r = check(args);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /25 of 29 SHALL rules followed/);
+  assert.match(r.out, /Hooks \(optional in the draft\): 11 of 17 rules followed, no gas limit/);
+  assert.match(r.out, /FAIL {2}complete: data is abi\.encode\(reason, optParams\) \(hooks\)\n +the caller comes first/);
+  const j = JSON.parse(check([...args, "--json"]).out);
+  assert.deepEqual([j.shall, j.hooks], [{ passed: 25, of: 29 }, { passed: 11, of: 17, gasLimit: false }]);
+  const known = [...FOUR, ...HOOKS.filter(([t]) => j.rules.some((x) => x.test === t && x.result === "fail")).map(([t]) => t)];
+  assert.equal(check(["--rpc", RPC, "--escrow", at.published, "--hooks", "--accept", known.join(",")]).code, 0, "hook rules can be accepted by name too");
+});
+
+test("an escrow that never calls its hook has none: the hook rules do not apply, and nothing fails", () => {
+  const r = measure("deafToHooks", "--hooks");
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.shall, { passed: 29, of: 29 });
+  assert.match(r.hooks.why, /never called/);
+  assert.equal(r.hooks.of, 0);
+});
+
+test("an escrow that refuses the hook of the tests: the hook rules are not measured, in one line, and never broken", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.spec, "--hooks"]);
+  assert.equal(r.code, 2);
+  assert.match(r.out, /29 of 29 SHALL rules followed/);
+  assert.match(r.out, /Hooks \(optional in the draft\): not measured: createJob refuses the hook of the test/);
+  assert.match(r.out, /leave --hooks out/);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.equal((r.out.match(/refuses the hook/g) ?? []).length, 1, "said once, not once per rule");
+});
+
+test("an escrow that takes no job without a hook is measured with one that does nothing, and the answer says so", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.needsAHook]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /29 of 29 SHALL rules followed/);
+  assert.match(r.out, /takes no job without a hook, so every job of this run had one that does nothing/);
+  const j = measure("needsAHook", "--hooks");
+  assert.equal(j.code, 1);
+  assert.deepEqual(j.rules.filter((x) => x.result === "fail").map((x) => x.why), ["a job without a hook is refused"]);
+  assert.equal(measure("spec").needsAHook, false);
+});
+
 // ── not measured: never a list of broken rules ──
 
 for (const [what, address, says] of [
@@ -208,6 +261,23 @@ test("logs that the escrow or its token emits are not taken for what this tool l
   assert.doesNotMatch(r.out + r.err, /forged|another|a line of its own|::|##\[/);
   assert.match(r.out, /^Called as: createJob\(address,address,uint256,string,address\), setProvider/m);
   assert.deepEqual(Object.keys(measure("forging").forms), ["createJob", "setProvider", "setBudget", "fund", "submit", "complete", "reject", "claimRefund", "read"]);
+});
+
+test("a token that answers with Foundry's own word for a skipped test cannot wave a rule off, and its words are not printed", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.skipping]);
+  assert.equal(r.code, 2, r.out + r.err);
+  assert.match(r.out, /^ {2}\? {5}complete pays the provider.*\n +not measured: the payment token does not say what somebody holds$/m);
+  assert.doesNotMatch(r.out, /^ {2}n\/a/m);
+  assert.doesNotMatch(r.out, /FAIL/);
+  assert.doesNotMatch(r.out + r.err, /forged|::error|SKIP/);
+});
+
+test("a skipped test counts as a rule that does not apply only for a reason of the suite's own", () => {
+  const suite = ["ERC8183Conformance", "ERC8183Hooks"].map((f) => readFileSync(join(root, "contracts/test/conformance", `${f}.sol`), "utf8")).join("");
+  const own = [...suite.matchAll(/(?:NO_LATER_PROVIDER = |_notApplicable\(|whyNot = )"(?!not measured: )([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(own)].sort(), [...NOT_HERE].sort());
+  assert.equal(verdict({ status: "Skipped", reason: "a job cannot start without a provider here" }), "n/a");
+  for (const reason of [undefined, null, "", "no", "the hook is not called here "]) assert.equal(verdict({ status: "Skipped", reason }), "not run", String(reason));
 });
 
 // The worst thing this tool could do is blame an escrow for an RPC that gave out halfway.

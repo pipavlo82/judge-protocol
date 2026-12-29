@@ -5,6 +5,7 @@ import "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import "./AnyEscrow.sol";
 import "./reference/AgenticCommercePR2144.sol";
 import "./helpers/OddEscrows.sol";
+import "./helpers/HookedEscrow.sol";
 import "../../src/mocks/MockUSDC.sol";
 
 /// @notice AnyEscrow starts from an address and works out the rest. These run on every `forge test`, on escrows whose
@@ -42,6 +43,7 @@ contract AnyEscrowSpec is AnyEscrowOnALocalOne {
         assertEq(shape.reject.sig, "reject(uint256,bytes32,bytes)");
         assertTrue(shape.refundsSubmitted);
         assertEq(shape.refundDelay, 0);
+        assertEq(jobHook, address(0), "a hook, although this escrow takes jobs without one");
     }
 
     /// Learning plays whole jobs. None of them may be left behind for the tests.
@@ -93,5 +95,34 @@ contract AnyEscrowPR2144 is AnyEscrowOnALocalOne {
     function _deploy(address usdc) internal override returns (address) {
         return address(new ERC1967Proxy(address(new AgenticCommercePR2144()),
             abi.encodeCall(AgenticCommercePR2144.initialize, (usdc, makeAddr("treasury")))));
+    }
+}
+
+/// @notice An escrow with the draft's optional hooks: it has to pass the hook tests as well, from its address alone.
+contract AnyEscrowHooked is AnyEscrowOnALocalOne {
+    function _deploy(address usdc) internal override returns (address) {
+        return address(new HookedEscrow(IERC20(usdc), HookedEscrow.Mistake.None, 0));
+    }
+
+    function _hooksEnabled() internal pure override returns (bool) {
+        return true;
+    }
+
+    /// Every hook test applies to this escrow, so none may be skipped.
+    function _notApplicable(string memory why) internal pure override {
+        revert(why);
+    }
+}
+
+/// @notice An escrow that takes no job without a hook, like BNB Chain's. The jobs of the suite then get one that does nothing,
+///         and the draft's own rules can still be measured.
+contract AnyEscrowNeedsAHook is AnyEscrowOnALocalOne {
+    function _deploy(address usdc) internal override returns (address) {
+        return address(new HookedEscrow(IERC20(usdc), HookedEscrow.Mistake.NeedsAHook, 0));
+    }
+
+    function test_learned_itNeedsAHook() public view {
+        assertGt(jobHook.code.length, 0, "no hook was given to the jobs");
+        assertEq(shape.createJob.sig, "createJob(address,address,uint256,string,address)");
     }
 }

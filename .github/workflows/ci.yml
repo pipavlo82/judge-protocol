@@ -50,6 +50,7 @@ jobs:
           forge script test/conformance/helpers/DeployLocalTargets.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --unlocked \
             --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 | tee deployed.txt
           grep -o 'spec=0x[0-9a-fA-F]*' deployed.txt | head -1 | sed 's/^spec=/escrow=/' >> "$GITHUB_OUTPUT"
+          grep -o 'published=0x[0-9a-fA-F]*' deployed.txt | head -1 >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4 # the oldest version conformance/README.md promises
         with:
           node-version: "18"
@@ -67,6 +68,27 @@ jobs:
           OF: ${{ steps.action.outputs.of }}
           FAILED: ${{ steps.action.outputs.failed }}
           UNMEASURED: ${{ steps.action.outputs.unmeasured }}
+      - name: The action with the hooks, on the ERC's own reference code
+        id: hooks
+        uses: ./conformance
+        with:
+          escrow: ${{ steps.local.outputs.published }}
+          rpc-url: http://127.0.0.1:8545
+          hooks: "true"
+          accept: >-
+            test_setBudget_theClientMaySetIt test_fund_revertsWhenTheBudgetIsZero
+            test_fund_revertsWhenTheBudgetIsNotTheExpectedOne test_submit_revertsUnlessFunded
+            test_hooks_setProvider_isCalledAround test_hooks_setBudget_data test_hooks_fund_data test_hooks_submit_data
+            test_hooks_complete_data test_hooks_reject_data test_should_hooks_theirGasIsLimited
+      - name: Its outputs, hooks included
+        run: |
+          echo "$PASSED/$OF [$FAILED]"
+          test "$PASSED/$OF" = "25/29"
+          test "$(echo "$FAILED" | tr ',' '\n' | grep -c '^test_hooks_\|^test_should_hooks_')" = 7
+        env:
+          PASSED: ${{ steps.hooks.outputs.passed }}
+          OF: ${{ steps.hooks.outputs.of }}
+          FAILED: ${{ steps.hooks.outputs.failed }}
 
   service:
     name: Judge service (node)

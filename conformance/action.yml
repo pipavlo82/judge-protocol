@@ -21,6 +21,9 @@ inputs:
   accept:
     description: Rules this escrow leaves out on purpose, by test name, separated by commas, spaces or new lines. Any other rule that is not followed still fails the job.
     default: ""
+  hooks:
+    description: Set to true to check the draft's optional hooks too, for an escrow that has them. They are counted apart from the SHALL rules.
+    default: "false"
   proposed:
     description: Set to true to run the tests of a deadline for submitted work too. The draft does not have that rule.
     default: "false"
@@ -62,4 +65,5 @@ runs:
         ERC8183_TOKEN: ${{ inputs.token }}
         ERC8183_BLOCK: ${{ inputs.block }}
         ERC8183_ACCEPT: ${{ inputs.accept }}
+        ERC8183_HOOKS: ${{ inputs.hooks }}
         ERC8183_PROPOSED: ${{ inputs.proposed }}
