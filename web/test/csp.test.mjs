@@ -41,10 +41,12 @@ test('deployed page: the RPC endpoint the app calls is allowed by connect-src', 
   assert.ok(allowedByConnectSrc(ep, origin), `connect-src blocks ${ep}: ${meta[1]}`);
 });
 
-test('the judge API the page asks for rulings is allowed by connect-src, on every network', async () => {
+test('the RPC and the judge API the page calls are allowed by connect-src, on every network', async () => {
   const origin = 'https://judge-protocol-verifier.vercel.app';
   const { NETWORKS } = await import('../app.js?judge-api');
-  for (const [name, { judgeApi }] of Object.entries(NETWORKS)) {
+  for (const [name, { judgeApi, directRpc }] of Object.entries(NETWORKS)) {
+    assert.ok(allowedByConnectSrc(directRpc, origin), `connect-src blocks ${directRpc} on ${name}`);
+    if (judgeApi === null) continue; // no hosted judge there
     assert.ok(allowedByConnectSrc(`${judgeApi}/api/judge`, origin), `connect-src blocks ${judgeApi} on ${name}`);
   }
 });
@@ -65,8 +67,10 @@ test('CSP stays strict: nothing is loosened to make the fix pass', () => {
   for (const loose of ['*', "'unsafe-eval'", 'http:', 'https:', 'data:', 'blob:']) {
     assert.ok(!all.split(/[\s;]+/).includes(loose), `CSP must not contain ${loose}`);
   }
-  // Exactly the origins the page calls: the relay, and the RPC and the judge API of Arc testnet and of Arc mainnet.
+  // Exactly the origins the page calls: the relay, the RPC and the judge API of Arc testnet and of Arc mainnet, and the
+  // RPC of Avalanche Fuji.
   assert.deepEqual([...d['connect-src']].sort(), ["'self'", 'https://rpc.testnet.arc.io', 'https://rpc.mainnet.arc.io',
+    'https://avalanche-fuji-c-chain-rpc.publicnode.com',
     'https://judge-protocol-api.vercel.app', 'https://judge-protocol-api-mainnet.vercel.app'].sort());
 });
 

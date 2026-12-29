@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Independently recompute a Judge Protocol verdict from public chain data.
 //
-//   node judge-service/src/verify.js <jobId> [--deliverable <file>] [--evidence <file>] [--rpc <url>] [--probe]
+//   node judge-service/src/verify.js <jobId> [--network <name>] [--deliverable <file>] [--evidence <file>] [--rpc <url>] [--probe]
 //
 // This is a command-line front end over the SAME verification code the
 // in-browser verifier runs (web/app.js), so the page and the CLI can never
@@ -18,8 +18,8 @@
 // --deliverable <file>  raw bytes of the deliverable (for https/ipfs deliverables)
 // --evidence <file>     a judge evidence JSON; only its deliverableURI is used, as a hint
 // --rpc <url>           JSON-RPC endpoint (default: ARC_RPC_URL or https://rpc.testnet.arc.io)
-// --network <name>     arc-mainnet or arc-testnet (the default): that deployment's judge, escrow and
-//                       public RPC, from web/app.js; --rpc, --judge and --acp still override it
+// --network <name>     arc-testnet (the default), arc-mainnet or avalanche-fuji: that deployment's judge, escrow
+//                       and public RPC, from web/app.js; --rpc, --judge and --acp still override it
 // --judge <address>     the JudgeEvaluator to check against (default: the Arc testnet deployment)
 // --acp <address>       the ERC-8183 escrow the job lives on (default: Circle's Arc testnet contract)
 // --probe               re-run any http-endpoint probe NOW (the endpoint as it is today,
@@ -35,7 +35,7 @@ const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : null; };
 const jobId = app.parseJobId(argv[0] ?? "");
 if (jobId === null) {
-  console.error("usage: node judge-service/src/verify.js <jobId> [--deliverable file] [--evidence file] [--rpc url] [--probe]");
+  console.error("usage: node judge-service/src/verify.js <jobId> [--network name] [--deliverable file] [--evidence file] [--rpc url] [--probe]");
   process.exit(2);
 }
 // Deployments: the same table the page uses (web/app.js NETWORKS), so the CLI and the page can never

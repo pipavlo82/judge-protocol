@@ -49,6 +49,23 @@ test('the mainnet view names the escrow and the RPC it really reads', () => {
   }
   assert.match($('#escrow-name').textContent, /ArcBounty/);
   assert.match($('#chain-path').textContent, /rpc\.mainnet\.arc\.io/);
+  assert.match($('#net-tag').textContent, /^ARC MAINNET · CHAIN 5042$/);
+  assert.match($('#funds-note').textContent, /^Arc mainnet, read straight from Arc's public RPC\./);
+});
+
+// This view said "the hosted judge still rules on Arc testnet only" for three months after the mainnet judge went up.
+test('the mainnet limits say how to ask the mainnet judge, and that it ruled only on our own jobs so far', () => {
+  const limits = $('#limits').textContent;
+  assert.match(limits, /judge-protocol-api-mainnet\.vercel\.app/);
+  assert.match(limits, /best effort with no uptime guarantee/);
+  assert.match(limits, /claimRefund/);
+  assert.match(limits, /jobs 16 and 17/);
+  assert.doesNotMatch(limits, /testnet only|nobody can/);
+});
+
+test('the mainnet view links to every other network', () => {
+  const links = $('#rpcmode').all('a').map((a) => a.textContent);
+  assert.deepEqual(links, ['Arc testnet', 'Avalanche Fuji']);
 });
 
 test('the ask button on the mainnet view asks the mainnet judge and no other', async () => {
