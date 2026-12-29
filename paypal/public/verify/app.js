@@ -646,6 +646,27 @@ export async function fetchProviderSubmission(jobId, verdictTimestamp) {
   return { txHash: log.transactionHash, committed, optParams, uri, via: 'direct submit()' };
 }
 
+/* ----------------------------- asking the judge -------------------------- */
+// The judge starts a ruling only with more than this many seconds left before the deadline (START_MARGIN_S in
+// judge-service/src/engine.js; verify-awaiting.test.mjs compares the two second by second).
+const RULING_START_MARGIN_S = 60;
+const JUDGE_STATUS_TIMEOUT_MS = 5000;
+
+/**
+ * Is it too late to ask the hosted judge for a ruling? The judge decides that, so its own status answer comes first.
+ * What this page read off the clocks (`awaiting.tooLate`) counts only when there is no judge to ask or no clear answer.
+ */
+export async function tooLateToAsk({ jobId, awaiting }) {
+  if (!CFG.judgeApi) return awaiting.tooLate;
+  try {
+    const res = await fetch(`${CFG.judgeApi}/api/judge?jobId=${jobId}`, { signal: AbortSignal.timeout(JUDGE_STATUS_TIMEOUT_MS) });
+    const { result } = await res.json();
+    if (result === 'expired') return true;
+    if (result === 'pending') return false;
+  } catch { /* the judge can't be reached */ }
+  return awaiting.tooLate;
+}
+
 /* ------------------------------- verification ---------------------------- */
 /**
  * Full independent verification of one job, using only public inputs.
@@ -670,9 +691,19 @@ export async function verifyJob(jobId, pastedDeliverable) {
       out.error = `This job names a different evaluator (${job.evaluator}), so Judge Protocol does not rule on it.`;
       return out;
     }
-    if (job.status === 'Submitted') { out.awaiting = { status: job.status }; return out; }
+    if (job.status === 'Submitted') {
+      // The escrow opens the refund by the chain's clock, and the judge signs nothing from then on.
+      const chainTime = Number(await blockTs(BigInt(await rpc('eth_blockNumber', []))));
+      if (chainTime >= job.expiredAt) {
+        out.error = 'This job reached its deadline without a ruling. The judge no longer rules on it; the client can take the escrow back with claimRefund.';
+        return out;
+      }
+      const left = job.expiredAt - Math.max(chainTime, Math.floor(Date.now() / 1000));
+      out.awaiting = { status: job.status, tooLate: left <= RULING_START_MARGIN_S };
+      return out;
+    }
     if (job.status === 'Open' || job.status === 'Funded') { out.error = 'This job has not been submitted yet, so there is nothing to rule on.'; return out; }
-    if (job.status === 'Expired') { out.error = 'This job expired without a ruling; the client can claim a refund.'; return out; }
+    if (job.status === 'Expired') { out.error = 'This job expired without a ruling; the client already took the escrow back.'; return out; }
     out.error = 'No on-chain verdict recorded for this job.';
     return out;
   }

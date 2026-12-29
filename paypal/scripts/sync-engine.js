@@ -13,6 +13,7 @@ export const ENGINE_FILES = [
   ["judge-service/src/evaluate.js", "engine/evaluate.js"],
   ["judge-service/src/criteria.js", "engine/criteria.js"],
   ["judge-service/src/evidence.js", "engine/evidence.js"],
+  ["judge-service/src/base64.js", "engine/base64.js"],
   ["judge-service/src/config.js", "engine/config.js"],
   ["judge-service/src/safe-fetch.js", "engine/safe-fetch.js"],
   ["judge-service/src/checkers/index.js", "engine/checkers/index.js"],

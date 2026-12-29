@@ -104,6 +104,21 @@ jobs:
         working-directory: mcp
         run: npm test
 
+  judge-pay:
+    name: Judge Pay (node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26" # what Vercel runs it on
+      - name: install
+        working-directory: paypal
+        run: npm ci
+      - name: test
+        working-directory: paypal
+        run: npm test
+
   rvr:
     name: ERC-8404 profile (python)
     runs-on: ubuntu-latest

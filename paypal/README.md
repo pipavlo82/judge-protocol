@@ -134,7 +134,7 @@ The CLI cannot discover private sandbox account credentials or approve a buyer o
 
 ### Verification status
 
-- **92 automated tests pass.** They cover the API, both settlement outcomes, retries, idempotency, private delivery authorization, key privacy, receipt tampering, dashboard totals, local-preview startup, both AI providers, the AI usage caps, the plain-language check descriptions, and the Vercel Blob job store's conflict handling.
+- **97 automated tests pass** and run in CI on every push. They cover the API, both settlement outcomes, retries, idempotency, private delivery authorization, key privacy, receipt tampering, dashboard totals, local-preview startup, both AI providers, the AI usage caps, the plain-language check descriptions, the Vercel Blob job store's conflict handling, and which pushes Vercel builds.
 - **The complete browser scenario passes in Chromium:** one paid reconciliation, one refunded delivery, private worker-link use, independent receipt verification, live dashboard, and mobile layouts with no console errors.
 - **Real PayPal sandbox settlement passes.** A passing job captured $5.00 and paid the worker $4.75 with PayPal Payouts reporting `SUCCESS`. A failing job voided its authorization with no capture or payout. Independent PayPal reads confirmed the order terms, capture, payout receiver and amount, and void.
 - **Real receipt evidence passes in Chromium:** the paid job, refunded job, independent receipt recomputation, dashboard, and mobile layout were checked with no console errors. These checks used the real sandbox records, not the simulator.
@@ -152,6 +152,10 @@ These are sandbox results, not a production claim. In this run the sandbox buyer
 ## Deploy on Vercel
 
 The hosted demo runs on Vercel from this folder: `public/` is served as static pages and every `/api/*` request goes to one function, `api/index.js` (see `vercel.json`). Jobs are kept in a private Vercel Blob store, because a function's disk does not last between requests.
+
+The Vercel project is connected to this repository with `paypal` as its Root Directory, so a push to `master` that changes this folder goes live. Pushes that leave it alone are skipped (`ignoreCommand` in `vercel.json`). With the Root Directory set, `vercel deploy` has to run from the top of the repository.
+
+To host your own copy without a Git connection:
 
 ```bash
 cd paypal

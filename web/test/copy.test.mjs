@@ -3,7 +3,7 @@
 // outward-facing text must not use em dashes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const EM_DASH = String.fromCharCode(0x2014);
@@ -178,6 +178,16 @@ test('the hosted API is documented where integrators look', () => {
     const t = read(f);
     assert.match(t, /https:\/\/judge-protocol-api\.vercel\.app/, f);
     assert.match(t, /\/api\/judge/, f);
+  }
+});
+
+test('every package with tests runs in CI', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const packages = readdirSync(root).filter((dir) => existsSync(new URL(`${dir}/package.json`, root))
+    && JSON.parse(read(`${dir}/package.json`)).scripts?.test);
+  assert.ok(packages.length >= 5);
+  for (const dir of packages) {
+    assert.match(ci, new RegExp(`working-directory: ${dir}\\n\\s+run: npm test`), `${dir}/ has tests that CI never runs`);
   }
 });
 
