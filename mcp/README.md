@@ -10,15 +10,15 @@ judge to rule on Arc testnet. An agent that pays for work can check that work be
 |---|---|---|
 | `judge_build_checklist` | Writes the acceptance checklist from plain answers (templates: `text`, `records`, `record`, `file`, `endpoint`), the same way as the [checklist builder](https://judge-protocol-verifier.vercel.app/build). Returns the job description to paste, the criteria, their hash, and what they check in plain words. | nothing |
 | `judge_check_delivery` | Dry run: scores a delivery against a checklist with a copy of the judge's checks, which tests hold equal to the judge's own. Never signs or settles. A live web check is not run, so such a result is marked not final. | nothing |
-| `judge_job_status` | Reads a job and its verdict from Arc testnet or mainnet: status, parties, budget, expiry, whether Judge Protocol is its evaluator. | reads the chain |
+| `judge_job_status` | Reads a job and its verdict from Arc testnet, Arc mainnet or Avalanche Fuji: status, parties, budget, expiry, whether Judge Protocol is its evaluator. | reads the chain |
 | `judge_verify_ruling` | Recomputes a ruling from public chain data with the in-browser verifier's code and compares it with the signed verdict: `verified`, `mismatch`, `unsupported`, `incomplete`, `awaiting` or `error`. A delivery hosted on https or IPFS is not fetched: pass its exact bytes, which are used only when the chain does not carry the delivery and count only if they hash to the provider's on-chain commitment (if not, the result says the bytes are wrong, not the ruling). | reads the chain |
 | `judge_request_ruling` | Asks the hosted judge to rule now on a job on **Arc testnet** that names Judge Protocol. If the job is submitted and its checklist is valid, the judge **signs a verdict and settles the escrow**: PASS pays the provider, REJECT refunds the client. The same public endpoint as the verifier's Ask the judge button. | settles escrow on Arc testnet |
 
 A resource, `judge://docs/criteria`, carries the full criteria reference
 ([`docs/CRITERIA.md`](../docs/CRITERIA.md)).
 
-Inputs are closed: a network is `arc-testnet` or `arc-mainnet`, a job id is a whole number, a delivery is
-text or base64. The server contacts only the chosen network's Arc RPC and, for ruling requests, the hosted
+Inputs are closed: a network is `arc-testnet`, `arc-mainnet` or `avalanche-fuji`, a job id is a whole number, a delivery is
+text or base64. The server contacts only the chosen network's public RPC and, for ruling requests, the hosted
 judge. A URL inside a checklist is never fetched by these tools, no file path or address is taken from the
 agent, and the server holds no keys.
 

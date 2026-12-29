@@ -56,4 +56,5 @@ with no hole, as the registry numbers them. If either fails, the command prints 
 
 When a job in an ERC-8183 escrow is settled by Judge, `JudgeReputationHookV2` writes one entry for the provider's agent:
 100 for a pass and 0 for a rejection, tagged `judge-verdict`, with the evidence hash of the ruling, so the score can be
-recomputed from public data. It runs on Arc testnet. None of the entries counted here come from it.
+recomputed from public data. It runs on Arc testnet and on Avalanche's Fuji testnet, so far on our own test jobs. None of the
+entries counted here come from it.

@@ -35,6 +35,17 @@ export const NETWORKS = {
     judgeApi: 'https://judge-protocol-api-mainnet.vercel.app',
     knownJobs: [17, 16],
   },
+  // Our own deployment on Avalanche's testnet: the escrow, the judge and the reputation hook (docs/ANY-CHAIN.md). No
+  // hosted judge runs there. Avalanche's own RPC refuses log searches over 100 blocks; this one allows LOG_SPAN.
+  'avalanche-fuji': {
+    label: 'Avalanche Fuji', chainId: 43113, directRpc: 'https://avalanche-fuji-c-chain-rpc.publicnode.com', relay: false,
+    judge: '0xE1898129e732fB50Fb33EA9fB0eCe479538D4138',
+    hook: '0x48c3a1812F2dFc762a80dbD5c65e9C7B0BB25ae4',
+    acp: '0xD4621F85f22D4Bc9e5bb675fE654a244097eC41D', acpLabel: 'ERC-8183 escrow (ours)',
+    explorer: 'https://testnet.snowtrace.io',
+    judgeApi: null,
+    knownJobs: [2, 1],
+  },
 };
 
 /** The ?network= value, or 'arc-testnet' when there is none. */

@@ -1,0 +1,109 @@
+{
+  "title": "Count who writes ERC-8004 agent reputation on Avalanche's C-Chain. Deliver JSON: the block you read, how many entries there are, and the three addresses that wrote the most, each once, with its entries and its share in percent.",
+  "criteria": {
+    "version": 1,
+    "jobType": "data",
+    "passThreshold": 100,
+    "checks": [
+      {
+        "kind": "json",
+        "params": {
+          "shape": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "block",
+              "entries",
+              "writers"
+            ],
+            "properties": {
+              "block": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "entries": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "writers": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "uniqueBy": {
+                  "field": "address",
+                  "key": "value"
+                },
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "address",
+                    "entries",
+                    "sharePercent"
+                  ],
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "minLength": 42,
+                      "maxLength": 42
+                    },
+                    "entries": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sharePercent": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "pass": {
+    "block": 104406257,
+    "entries": 14639,
+    "writers": [
+      {
+        "address": "0xf653068677a9a26d5911da8abd1500d043ec807e",
+        "entries": 9215,
+        "sharePercent": 62.95
+      },
+      {
+        "address": "0xc71a15fcb1149254f97059f6cf3f6ed43990ebd4",
+        "entries": 3562,
+        "sharePercent": 24.33
+      },
+      {
+        "address": "0xa06f907f7ea437ebe60e3d452831ec69e5be43a4",
+        "entries": 1138,
+        "sharePercent": 7.77
+      }
+    ]
+  },
+  "reject": {
+    "block": 104406257,
+    "entries": 14639,
+    "writers": [
+      {
+        "address": "0xf653068677a9a26d5911da8abd1500d043ec807e",
+        "entries": 9215,
+        "sharePercent": 62.95
+      },
+      {
+        "address": "0xf653068677a9a26d5911da8abd1500d043ec807e",
+        "entries": 9215,
+        "sharePercent": 62.95
+      },
+      {
+        "address": "0xa06f907f7ea437ebe60e3d452831ec69e5be43a4",
+        "entries": "about a thousand"
+      }
+    ]
+  }
+}

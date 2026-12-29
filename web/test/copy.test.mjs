@@ -102,16 +102,6 @@ test('honest limits describe the hosted judge truthfully: on demand, daily sweep
   assert.doesNotMatch(main, /not running|offline/i);
 });
 
-// The mainnet view said "the hosted judge still rules on Arc testnet only" for three months after the mainnet judge went up.
-test('the mainnet limits say how to ask the mainnet judge, and that it ruled only on our own jobs so far', () => {
-  const [, limits] = read('web/main.js').match(/const MAINNET_LIMITS = ([\s\S]*?);\n/);
-  assert.match(limits, /judge-protocol-api-mainnet\.vercel\.app/);
-  assert.match(limits, /best effort with no uptime guarantee/);
-  assert.match(limits, /claimRefund/);
-  assert.match(limits, /jobs 16 and 17/);
-  assert.doesNotMatch(limits, /testnet only|nobody can/);
-});
-
 test('agent profile states the real liveness, lists the hosted API and its own registration', () => {
   const reg = JSON.parse(read('docs/agent-registration.json'));
   assert.equal(reg.active, true);

@@ -2,7 +2,7 @@
 // ruling, and ask the hosted judge to rule on Arc testnet. Every tool reuses code the rest of the repo
 // tests against the judge: web/builder.js (the checklist builder) and web/app.js (the in-browser
 // verifier). Inputs are closed sets: a known network, a job id, text or base64. The server contacts only
-// the chosen network's Arc RPC and, for ruling requests, the hosted judge; a URL inside a checklist is
+// the chosen network's public RPC and, for ruling requests, the hosted judge; a URL inside a checklist is
 // never fetched here, and no file path or address is ever taken from a caller.
 
 import { readFileSync } from "node:fs";
@@ -187,7 +187,7 @@ export function createJudgeServer({ fetchImpl = (...a) => fetch(...a) } = {}) {
 
   server.registerTool("judge_job_status", {
     title: "Read a job",
-    description: "Read an ERC-8183 job and Judge Protocol's verdict straight from Arc, testnet or mainnet: status, parties, budget, "
+    description: "Read an ERC-8183 job and Judge Protocol's verdict straight from the chain (Arc testnet, Arc mainnet or Avalanche Fuji): status, parties, budget, "
       + "expiry, whether this judge is the job's evaluator, whether the description carries a checklist, and the verdict if there is one. "
       + "Read only.",
     inputSchema: z.strictObject({ network, jobId }),

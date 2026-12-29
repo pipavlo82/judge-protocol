@@ -64,6 +64,10 @@ One judged job end to end, with the hook attached (`CLIENT_KEY` holds the token,
 E2E_TOKEN=<token> E2E_HOOK=<JudgeReputationHookV2> CLIENT_KEY=... PROVIDER_KEY=... node src/e2e.js --judge-now
 ```
 
+That runs a small text job. `E2E_JOB=<file>` runs one of your own: a title, the criteria, a delivery that passes and one
+that fails (`--reject` hands in the failing one). It is checked with the judge's own checks before anything is sent.
+[The job we ran on Avalanche](../judge-service/evidence/avalanche-fuji/job.json) is an example.
+
 ## Reputation
 
 A provider links its wallet to its ERC-8004 agent once; it must own or operate the agent, or be its verified
@@ -92,10 +96,38 @@ the client's criteria, not that the criteria were demanding, so weigh this feedb
 
 ## Avalanche
 
-Tested against the chain as it is today, not deployed there yet. `contracts/test/AvalancheFork.t.sol` runs
-`DeployKit.s.sol` on a fork of the C-Chain or Fuji, with Circle's native USDC and the ERC-8004 registries both networks
-already have. A pass pays the provider, a reject refunds the client, and both are written to the provider agent's
-ERC-8004 reputation. A verdict that arrives at the job's deadline is refused, and so is one signed for another chain.
+Live on Fuji, Avalanche's testnet, since 2026-12-29, built from commit `64d53a1`. Not on the C-Chain yet.
+
+| On Fuji (43113) | Address |
+|---|---|
+| ERC-8183 escrow (proxy, pays in Circle's test USDC) | [`0xD4621F85f22D4Bc9e5bb675fE654a244097eC41D`](https://testnet.snowtrace.io/address/0xD4621F85f22D4Bc9e5bb675fE654a244097eC41D) |
+| JudgeEvaluator | [`0xE1898129e732fB50Fb33EA9fB0eCe479538D4138`](https://testnet.snowtrace.io/address/0xE1898129e732fB50Fb33EA9fB0eCe479538D4138) |
+| JudgeReputationHookV2 | [`0x48c3a1812F2dFc762a80dbD5c65e9C7B0BB25ae4`](https://testnet.snowtrace.io/address/0x48c3a1812F2dFc762a80dbD5c65e9C7B0BB25ae4) |
+
+Their source is verified on Sourcify ([exact match](https://repo.sourcify.dev/43113/0xE1898129e732fB50Fb33EA9fB0eCe479538D4138)), and the receipts of the
+deployment are in `contracts/broadcast/DeployKit.s.sol/43113`. The [conformance command](../conformance/README.md) gives
+the escrow 25 of 29, with the same four differences as the draft's reference code.
+
+Two jobs have run on it, both our own, for 5 test USDC each. The work was to count who writes ERC-8004 reputation on the
+C-Chain and to deliver the count as JSON in a fixed shape:
+
+- Job 1 met every rule, and the [ruling paid the provider](https://testnet.snowtrace.io/tx/0x80cbb732ed8be14d1ca573dda34145eb34fd6ac84c270e87ef20750f4df4d879).
+- Job 2 named the same address twice, left out one number and wrote another as text. The
+  [ruling refunded the client](https://testnet.snowtrace.io/tx/0xdbf6f0f6f3d295edeb3288a68ad0700f4e2d9be9a09790dcfd631f93a5324755).
+
+The hook wrote both to the provider agent's ERC-8004 record (agent 378: two entries, average 50). Recompute either ruling
+from public data, in your browser at https://judge-protocol-verifier.vercel.app/?network=avalanche-fuji or here:
+
+```bash
+node judge-service/src/verify.js 1 --network avalanche-fuji
+```
+
+No hosted judge watches Avalanche yet, so nobody can ask for a ruling there from outside, and nobody but us has used it.
+
+`contracts/test/AvalancheFork.t.sol` runs the same script on a fork of the C-Chain or Fuji, with Circle's native USDC and
+the ERC-8004 registries both networks already have. A pass pays the provider, a reject refunds the client, and both are
+written to the provider agent's ERC-8004 reputation. A verdict that arrives at the job's deadline is refused, and so is one
+signed for another chain.
 
 ```bash
 cd contracts
@@ -111,9 +143,7 @@ AVALANCHE_RPC=https://api.avax-test.network/ext/bc/C/rpc forge test --match-cont
 Use an RPC that allows log searches of 5,000 blocks, like the two above. Avalanche's own public endpoints stop at 100
 (checked 2026-12-29), so `verify.js` cannot read the provider's submission there and ends INCOMPLETE.
 
-The judge service and `verify.js` were rehearsed on a Fuji fork the same day: one job passed and was paid, one was
-rejected and refunded, and both rulings came back VERIFIED. Deploying the escrow, the evaluator and the hook takes about
-8 million gas.
+Deploying the escrow, the evaluator and the hook on Fuji used 6.3 million gas.
 
 ## Rehearse first
 
@@ -121,5 +151,5 @@ Rehearse on a local fork before spending real gas: `anvil --fork-url $RPC`, then
 `http://127.0.0.1:8545` with fresh keys funded through `anvil_setBalance`. Do not use anvil's default accounts on
 a fork of a public testnet: their keys are public, and those addresses carry EIP-7702 delegations on Monad
 testnet, Arbitrum Sepolia, Base Sepolia and Celo Sepolia (checked 2026-09-30); on Monad testnet that code forwards
-whatever it receives, so an agent NFT minted to one of them fails. Delete `contracts/broadcast/DeployKit.s.sol`
-after a rehearsal so fork receipts are never committed.
+whatever it receives, so an agent NFT minted to one of them fails. Delete the run files a rehearsal leaves in
+`contracts/broadcast/DeployKit.s.sol` so fork receipts are never committed.

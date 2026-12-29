@@ -1,6 +1,6 @@
 // Page wiring. All rendering goes through textContent-based helpers because job
 // descriptions and RPC errors are attacker-controlled strings.
-import { CFG, judgeStats, verifyJob, acpJobCounter, parseJobId, tooLateToAsk } from './app.js';
+import { CFG, NETWORKS, judgeStats, verifyJob, acpJobCounter, parseJobId, tooLateToAsk } from './app.js';
 import { present, pasteHeadline } from './present.js';
 import { MEASURED } from './measurement.js';
 import { el, set, safeLink } from './ui.js';
@@ -25,17 +25,13 @@ set($('#measure'), MEASURED.map(([a, b, c]) => el('tr', {}, [
   el('td', { class: 'note', text: c }),
 ])));
 
-const MAINNET_LIMITS = 'On Arc mainnet since 2026-09-28. Circle has no ERC-8183 contract on Arc mainnet, so the judge '
-  + 'serves the escrow ArcBounty deployed there, the same code Circle runs on Arc testnet. After a provider submits, '
-  + 'anyone can ask the judge to rule (judge-protocol-api-mainnet.vercel.app), and a daily sweep catches recent jobs '
-  + 'nobody asked about. It is best effort with no uptime guarantee; if it never rules, claimRefund after the job '
-  + 'expires returns the client\'s funds. Its only rulings so far are two zero-budget test jobs of our own '
-  + '(jobs 16 and 17): no outside team has used it on mainnet yet. Deterministic checks cover objective, structured '
-  + 'deliverables; subjective quality is deliberately out of scope for the trust path.';
-set($('#limits'), [
-  el('strong', { text: 'Honest limits. ' }),
-  CFG.network === 'arc-mainnet' ? el('span', { text: MAINNET_LIMITS }) : el('span', {
-    text: 'The judge runs on demand plus a daily sweep on Arc testnet: after a provider submits, anyone can '
+// What a view says about its own network. On another network than Arc testnet, `escrow` replaces the static HTML's line
+// about Circle's contract.
+const ABOUT = {
+  'arc-testnet': {
+    jobs: 'Jobs on canonical ACP',
+    funds: 'Arc testnet only, no real funds.',
+    limits: 'The judge runs on demand plus a daily sweep on Arc testnet: after a provider submits, anyone can '
       + 'ask it to rule (judge-protocol-api.vercel.app), and the sweep catches jobs nobody asked about. It is '
       + 'best effort with no uptime guarantee; if it never rules, claimRefund after the job expires returns '
       + 'the client\'s funds. '
@@ -45,20 +41,45 @@ set($('#limits'), [
       + 'address(0). There is no per-job fee surface in the contract, so per-evaluation pricing has to sit '
       + 'outside it. Deterministic checks cover objective, structured deliverables; subjective quality is '
       + 'deliberately out of scope for the trust path and is meant to escalate to a dispute layer instead.',
-  }),
-]);
+  },
+  'arc-mainnet': {
+    jobs: 'Jobs on the escrow',
+    funds: 'Arc mainnet, read straight from Arc\'s public RPC. The rulings so far are on our own zero-budget test jobs.',
+    escrow: 'the ERC-8183 escrow ArcBounty deployed on Arc mainnet',
+    limits: 'On Arc mainnet since 2026-09-28. Circle has no ERC-8183 contract on Arc mainnet, so the judge '
+      + 'serves the escrow ArcBounty deployed there, the same code Circle runs on Arc testnet. After a provider submits, '
+      + 'anyone can ask the judge to rule (judge-protocol-api-mainnet.vercel.app), and a daily sweep catches recent jobs '
+      + 'nobody asked about. It is best effort with no uptime guarantee; if it never rules, claimRefund after the job '
+      + 'expires returns the client\'s funds. Its only rulings so far are two zero-budget test jobs of our own '
+      + '(jobs 16 and 17): no outside team has used it on mainnet yet. Deterministic checks cover objective, structured '
+      + 'deliverables; subjective quality is deliberately out of scope for the trust path.',
+  },
+  'avalanche-fuji': {
+    jobs: 'Jobs on the escrow',
+    funds: 'Avalanche\'s Fuji testnet, read straight from a public RPC. No real funds.',
+    escrow: 'the ERC-8183 escrow we deployed on Avalanche Fuji',
+    limits: 'On Avalanche\'s Fuji testnet since 2026-12-29. We deployed the escrow there ourselves: the same code Circle runs '
+      + 'on Arc testnet, paying in Circle\'s test USDC. Jobs 1 and 2 are our own test jobs, one paid and one refunded. No '
+      + 'Avalanche project uses the judge yet. No hosted judge watches this network, so nobody can ask for a ruling here '
+      + 'yet; if nobody rules, claimRefund after the job expires returns the client\'s funds. Each ruling is also written to '
+      + 'the provider agent\'s ERC-8004 record by the hook linked below. Deterministic checks cover objective, structured '
+      + 'deliverables; subjective quality is deliberately out of scope for the trust path.',
+  },
+}[CFG.network];
+set($('#limits'), [el('strong', { text: 'Honest limits. ' }), el('span', { text: ABOUT.limits })]);
 
 /* -------------------------------- rpc mode ------------------------------- */
 // Say which path the chain data takes, so a visitor who chose direct mode can
 // see it took effect.
 {
   const relay = CFG.rpc === '/api/rpc';
-  const other = CFG.network === 'arc-mainnet'
-    ? el('a', { text: 'switch to Arc testnet', href: '?' })
-    : el('a', { text: 'switch to Arc mainnet', href: '?network=arc-mainnet' });
+  const others = Object.keys(NETWORKS).filter((n) => n !== CFG.network).flatMap((n, i) => [
+    ...(i ? [el('span', { text: ' or ' })] : []),
+    el('a', { text: NETWORKS[n].label, href: n === 'arc-testnet' ? '?' : `?network=${n}` }),
+  ]);
   set($('#rpcmode'), [
     ...(CFG.unknownNetwork ? [el('strong', { text: `Unknown network "${CFG.unknownNetwork}", showing Arc testnet. ` })] : []),
-    el('span', { text: `Network: ${CFG.label} (` }), other, el('span', { text: '). ' }),
+    el('span', { text: `Network: ${CFG.label} (switch to ` }), ...others, el('span', { text: '). ' }),
     ...(relay
       ? [el('span', { text: 'Chain data from: the read-only /api/rpc relay on this site (' }),
         el('a', { text: 'read the Arc RPC directly', href: '?rpc=direct' }), el('span', { text: ').' })]
@@ -67,19 +88,17 @@ set($('#limits'), [
 }
 
 /* ----------------------------- network labels ----------------------------- */
-// The header tag, the footer's funds note and the lines about where the data comes from follow the network the page
-// reads. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
-if (CFG.network === 'arc-mainnet') {
-  set($('#escrow-name'), [el('span', { text: 'the ERC-8183 escrow ArcBounty deployed on Arc mainnet' })]);
+// The tab title, the header tag, the footer's funds note and the lines about where the data comes from follow the network
+// the page reads. The static HTML keeps the testnet wording for a visitor with scripts off, who always sees testnet.
+if (ABOUT.escrow) {
+  set($('#escrow-name'), [el('span', { text: ABOUT.escrow })]);
   set($('#chain-path'), [el('span', { text: `(this view reads ${CFG.directRpc} straight from your browser, with no relay)` })]);
   set($('#relay-note'), []);
+  $('#jobInput').placeholder = `job id, e.g. ${CFG.knownJobs.at(-1)}`;
 }
-{
-  set($('#net-tag'), [el('span', { text: `${CFG.label.toUpperCase()} · CHAIN ${CFG.chainId}` })]);
-  set($('#funds-note'), [el('span', { text: CFG.network === 'arc-mainnet'
-    ? 'Arc mainnet, read straight from Arc\'s public RPC. The rulings so far are on our own zero-budget test jobs.'
-    : 'Arc testnet only, no real funds.' })]);
-}
+document.title = `Judge Protocol: verifiable verdicts for ERC-8183 agent escrow on ${CFG.label}`;
+set($('#net-tag'), [el('span', { text: `${CFG.label.toUpperCase()} · CHAIN ${CFG.chainId}` })]);
+set($('#funds-note'), [el('span', { text: ABOUT.funds })]);
 
 /* ---------------------------------- stats --------------------------------- */
 const statCard = (k, v, sm) => el('div', { class: 'card' }, [
@@ -96,7 +115,7 @@ async function loadStats() {
       statCard('Escrow released', String(s.completed)),
       statCard('Escrow refunded', String(s.rejected)),
       statCard('Paused', s.paused ? 'yes' : 'no'),
-      statCard(CFG.network === 'arc-mainnet' ? 'Jobs on the escrow' : 'Jobs on canonical ACP', jc.toLocaleString()),
+      statCard(ABOUT.jobs, jc.toLocaleString()),
       statCard('Guardian', short(s.guardian), true),
     ]);
   } catch (e) {

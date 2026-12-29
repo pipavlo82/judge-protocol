@@ -1,0 +1,169 @@
+{
+  "jobId": "1",
+  "criteriaHash": "0x8696ef46ba2e00f169da8a9916f0b8aed02edaa2b20ac40492a9efa5a6c4cccd",
+  "deliverable": "0x15d7a3b74818d83fc16c3dbdda6c8b45203eed4e2bb2c247f6a62a1e4f1d1878",
+  "criteria": {
+    "version": 1,
+    "jobType": "data",
+    "passThreshold": 100,
+    "checks": [
+      {
+        "kind": "json",
+        "params": {
+          "shape": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "block",
+              "entries",
+              "writers"
+            ],
+            "properties": {
+              "block": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "entries": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "writers": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "uniqueBy": {
+                  "field": "address",
+                  "key": "value"
+                },
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "address",
+                    "entries",
+                    "sharePercent"
+                  ],
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "minLength": 42,
+                      "maxLength": 42
+                    },
+                    "entries": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sharePercent": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "results": [
+    {
+      "pass": true,
+      "detail": "json ok",
+      "kind": "json",
+      "weight": 1
+    }
+  ],
+  "score": 100,
+  "pass": true,
+  "threshold": 100,
+  "deliverableSource": "data",
+  "deliverableAuthoredBy": "provider",
+  "deliverableURI": "data:application/json;base64,eyJibG9jayI6MTA0NDA2MjU3LCJlbnRyaWVzIjoxNDYzOSwid3JpdGVycyI6W3siYWRkcmVzcyI6IjB4ZjY1MzA2ODY3N2E5YTI2ZDU5MTFkYThhYmQxNTAwZDA0M2VjODA3ZSIsImVudHJpZXMiOjkyMTUsInNoYXJlUGVyY2VudCI6NjIuOTV9LHsiYWRkcmVzcyI6IjB4YzcxYTE1ZmNiMTE0OTI1NGY5NzA1OWY2Y2YzZjZlZDQzOTkwZWJkNCIsImVudHJpZXMiOjM1NjIsInNoYXJlUGVyY2VudCI6MjQuMzN9LHsiYWRkcmVzcyI6IjB4YTA2ZjkwN2Y3ZWE0MzdlYmU2MGUzZDQ1MjgzMWVjNjllNWJlNDNhNCIsImVudHJpZXMiOjExMzgsInNoYXJlUGVyY2VudCI6Ny43N31dfQ==",
+  "deliverableURL": null,
+  "startedAt": "2026-12-29T22:39:55.987Z",
+  "finishedAt": "2026-12-29T22:39:56.413Z",
+  "judge": "0xACD5a92c2bD5B5D30A91A49190936dCf85Dfe200",
+  "evidenceHash": "0x3234640312e533f4d6146f0bcb30a4eb4ab530ec0345a64c6654437e4580ad89",
+  "evidenceCore": {
+    "jobId": "1",
+    "criteriaHash": "0x8696ef46ba2e00f169da8a9916f0b8aed02edaa2b20ac40492a9efa5a6c4cccd",
+    "deliverable": "0x15d7a3b74818d83fc16c3dbdda6c8b45203eed4e2bb2c247f6a62a1e4f1d1878",
+    "criteria": {
+      "version": 1,
+      "jobType": "data",
+      "passThreshold": 100,
+      "checks": [
+        {
+          "kind": "json",
+          "params": {
+            "shape": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "block",
+                "entries",
+                "writers"
+              ],
+              "properties": {
+                "block": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "entries": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "writers": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "uniqueBy": {
+                    "field": "address",
+                    "key": "value"
+                  },
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "address",
+                      "entries",
+                      "sharePercent"
+                    ],
+                    "properties": {
+                      "address": {
+                        "type": "string",
+                        "minLength": 42,
+                        "maxLength": 42
+                      },
+                      "entries": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "sharePercent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "checks": [
+      {
+        "kind": "json",
+        "pass": true,
+        "weight": 1
+      }
+    ],
+    "score": 100,
+    "threshold": 100,
+    "pass": true
+  }
+}

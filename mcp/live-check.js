@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live check of the MCP server over stdio, as an MCP client launches it, against Arc itself.
+// Live check of the MCP server over stdio, as an MCP client launches it, against the live chains.
 // Read-only apart from one ruling request for a job that is already judged (the judge answers
 // "already-judged" or "closed" and does nothing). Not part of `npm test`: it needs the network.
 //   cd mcp && node live-check.js
@@ -27,6 +27,8 @@ const check = async (label, fn, ok) => {
 await check("five tools listed", async () => (await client.listTools()).tools.map((t) => t.name), (v) => v.length === 5);
 await check("mainnet ruling 16 verifies", () => call("judge_verify_ruling", { network: "arc-mainnet", jobId: "16" }), (v) => v.outcome === "verified" && v.verdict.pass === true);
 await check("mainnet ruling 17 verifies (a REJECT)", () => call("judge_verify_ruling", { network: "arc-mainnet", jobId: "17" }), (v) => v.outcome === "verified" && v.verdict.pass === false);
+await check("Avalanche Fuji ruling 1 verifies", () => call("judge_verify_ruling", { network: "avalanche-fuji", jobId: "1" }), (v) => v.outcome === "verified" && v.verdict.pass === true);
+await check("Avalanche Fuji ruling 2 verifies (a REJECT)", () => call("judge_verify_ruling", { network: "avalanche-fuji", jobId: "2" }), (v) => v.outcome === "verified" && v.verdict.pass === false);
 await check("testnet ruling 186819 verifies", () => call("judge_verify_ruling", { network: "arc-testnet", jobId: "186819" }), (v) => v.outcome === "verified");
 await check("mainnet job 16 status", () => call("judge_job_status", { network: "arc-mainnet", jobId: 16 }), (v) => v.found && v.judgeIsEvaluator && v.status === "Completed");
 await check("mainnet job 18 names ArcBounty's adapter, not this judge", () => call("judge_job_status", { network: "arc-mainnet", jobId: "18" }), (v) => v.found && v.judgeIsEvaluator === false);

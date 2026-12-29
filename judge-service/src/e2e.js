@@ -18,10 +18,12 @@
 // watcher or hosted API is needed. E2E_REGISTRAR_KEY registers the criteria (default JUDGE_SIGNER_KEY; the
 // judge's owner may also register). E2E_TOKEN is the escrow's payment token (default Arc's USDC) and E2E_HOOK
 // the hook the job names (default none), for escrows deployed with contracts/script/DeployKit.s.sol.
+// E2E_JOB is a JSON file with your own job (e2e-job.js has the format; default: a small text job).
 import { createPublicClient, createWalletClient, http, keccak256, toHex, stringToHex, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { config } from "./config.js";
 import { criteriaHash, extractCriteria } from "./criteria.js";
+import { e2eJob } from "./e2e-job.js";
 
 const USDC = process.env.E2E_TOKEN || "0x3600000000000000000000000000000000000000";
 const HOOK = process.env.E2E_HOOK || "0x0000000000000000000000000000000000000000";
@@ -51,25 +53,14 @@ async function main() {
   const provider = wc(process.env.PROVIDER_KEY);
   const providerAddr = provider.account.address;
 
-  // CLIENT authors ONLY the acceptance criteria, never the deliverable.
-  const description = [
-    "Analyze ERC-8183 escrow on Arc.",
-    "```judge-criteria",
-    JSON.stringify({ version: 1, jobType: "doc", passThreshold: 100, checks: [
-      { kind: "length", params: { min: 10, max: 5000 }, weight: 1 },
-      { kind: "contains", params: { all: ["ERC-8183", "USDC"] }, weight: 1 },
-    ] }),
-    "```",
-  ].join("\n");
+  // The CLIENT authors only the acceptance criteria, in the description, never the deliverable.
+  const { description, payload, mediaType } = await e2eJob({ file: process.env.E2E_JOB, reject: rejectMode });
   const criteria = extractCriteria(description);
   const cHash = criteriaHash(criteria);
 
-  // PROVIDER authors the deliverable independently, at submit time.
-  const payload = rejectMode
-    ? "Low-effort filler with no relevant content whatsoever."
-    : "This analysis covers ERC-8183 escrow mechanics and USDC settlement on Arc in sufficient detail to satisfy the acceptance criteria.";
+  // The PROVIDER hands in the deliverable, at submit time.
   const deliverableHash = keccak256(toHex(payload));
-  const deliverableURI = `data:text/plain;base64,${Buffer.from(payload).toString("base64")}`;
+  const deliverableURI = `data:${mediaType};base64,${Buffer.from(payload).toString("base64")}`;
   const optParams = stringToHex(`deliverableURI: ${deliverableURI}`); // provider's channel
 
   const budget = parseUnits(process.env.E2E_BUDGET ?? "1", 6);

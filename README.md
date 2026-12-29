@@ -4,7 +4,7 @@
 ### Deterministic evaluator for ERC-8183 agent escrow
 
 **A neutral, evidence-backed judgment layer for agent-to-agent work, live on Arc testnet and, since
-2026-09-28, on Arc mainnet.**
+2026-09-28, on Arc mainnet. Since 2026-12-29 its contracts also run on Avalanche's Fuji testnet.**
 *(The judge runs on demand plus a daily safety sweep on Arc testnet, best effort with no uptime
 guarantee: https://judge-protocol-api.vercel.app. The contracts and the in-browser verifier are live.)*
 
@@ -150,6 +150,26 @@ agent is **#896909**; the registry now holds both verdicts for it (average 50, t
 evidence hash as the feedback hash, and both rulings re-verify with
 `node judge-service/src/verify.js <jobId> --judge 0xaDeb... --acp 0xcBDc... --evidence judge-service/evidence/arc-testnet-kit/job-<id>-<hash>.json`.
 
+## Live on Avalanche Fuji (chain 43113), since 2026-12-29
+
+`contracts/script/DeployKit.s.sol` put the escrow, the judge and the reputation hook on Avalanche's testnet, all
+source-verified on Sourcify (exact match):
+
+| Contract | Address |
+|---|---|
+| **JudgeEvaluator** | [`0xE1898129e732fB50Fb33EA9fB0eCe479538D4138`](https://testnet.snowtrace.io/address/0xE1898129e732fB50Fb33EA9fB0eCe479538D4138) |
+| ERC-8183 escrow (proxy; payment token: Circle's test USDC) | [`0xD4621F85f22D4Bc9e5bb675fE654a244097eC41D`](https://testnet.snowtrace.io/address/0xD4621F85f22D4Bc9e5bb675fE654a244097eC41D) |
+| JudgeReputationHookV2 | [`0x48c3a1812F2dFc762a80dbD5c65e9C7B0BB25ae4`](https://testnet.snowtrace.io/address/0x48c3a1812F2dFc762a80dbD5c65e9C7B0BB25ae4) |
+
+Jobs **1** (PASS, [the provider was paid](https://testnet.snowtrace.io/tx/0x80cbb732ed8be14d1ca573dda34145eb34fd6ac84c270e87ef20750f4df4d879))
+and **2** (REJECT, [the client was refunded](https://testnet.snowtrace.io/tx/0xdbf6f0f6f3d295edeb3288a68ad0700f4e2d9be9a09790dcfd631f93a5324755))
+are our own test jobs, 5 test USDC each, and the hook wrote both verdicts to the provider agent's ERC-8004 record. Check either
+one in your browser at https://judge-protocol-verifier.vercel.app/?network=avalanche-fuji, or with
+`node judge-service/src/verify.js 1 --network avalanche-fuji`. No hosted judge watches this network yet, and no outside project
+has used it. More in [docs/ANY-CHAIN.md](docs/ANY-CHAIN.md#avalanche).
+
+## Check any verdict yourself
+
 Every verdict is independently checkable: `node judge-service/src/verify.js <jobId>` (no keys or
 `.env` needed; it shares its code with the in-browser verifier) binds the verdict to the provider's
 on-chain commitment, recomputes the score, decision and evidence hash from public inputs, and
@@ -221,7 +241,7 @@ authors invited a Judge profile for each.
 | [ERC-8183](https://eips.ethereum.org/EIPS/eip-8183) Agentic Commerce | The evaluator a job names: checks the deliverable against criteria frozen in the job, then releases or refunds the escrow | Live on Circle's ERC-8183 contract on Arc testnet |
 | [ERC-8412](https://github.com/ethereum/ERCs/pull/2002) Preregistered Acceptance Criteria | Criteria preregistered before the work; the live judge writes itemized attestations on chain | Profile built at the author's invitation; records pass the ERC's reference verifier ([docs](docs/ERC-8412.md)) |
 | [ERC-8404](https://github.com/ethereum/ERCs/pull/1980) Recomputable Verification Receipts | A receipt anyone can recompute from a frozen chain snapshot and the deliverable | Profile built on the author's suggestion; the author reviewed it and merged it into the ERC's reference repository on 2026-09-28 ([docs](docs/ERC-8404.md)) |
-| [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) Trustless Agents | Registered as agent #870004 in Arc testnet's Identity Registry; JudgeReputationHookV2 records each verdict as feedback in the ReputationRegistry as deployed (v2.0.0) | Registered; the hook is live on Arc testnet (see above), on our own test jobs |
+| [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) Trustless Agents | Registered as agent #870004 in Arc testnet's Identity Registry; JudgeReputationHookV2 records each verdict as feedback in the ReputationRegistry as deployed (v2.0.0) | Registered; the hook is live on Arc testnet and Avalanche Fuji (see above), on our own test jobs |
 
 All four are drafts. The ERC-8412 attestations and the ERC-8004 registration are on Arc testnet; the judge itself runs on Arc testnet and, since 2026-09-28, on Arc mainnet.
 
@@ -298,7 +318,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         374 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         378 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -338,18 +358,18 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   refuses any other chain, any escrow with another Job layout and any owner but the declared one. Gas
   on mainnet: the deployment cost 0.037 USDC, a full judged job about 0.017.
 - ✅ **Other EVM chains**: one script puts the whole stack on a chain that has no ERC-8183 escrow
-  ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). Five fork tests run it on Avalanche's C-Chain and Fuji with the chain's own
-  USDC and ERC-8004 registries. It is not deployed on Avalanche yet. BNB Chain has an escrow of its own, and the same
-  evaluator and hook work with it: three fork tests on BSC mainnet settle a pass and a reject there and write both to the
-  chain's ERC-8004 registry ([docs/BNB.md](docs/BNB.md)). Not deployed there either.
-- ✅ **374/374 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+  ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). It is live on Avalanche's Fuji testnet (see above), and five fork tests run it on
+  the C-Chain and Fuji with the chain's own USDC and ERC-8004 registries. It is not on the C-Chain yet. BNB Chain has an
+  escrow of its own, and the same evaluator and hook work with it: three fork tests on BSC mainnet settle a pass and a
+  reject there and write both to the chain's ERC-8004 registry ([docs/BNB.md](docs/BNB.md)). Not deployed there.
+- ✅ **378/378 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
   30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
   retrying forever), and paid rulings over x402 (payments signed by
   Circle's own client; a payment settles only once a verdict is ready and the contract would
   accept it).
-- ✅ **162/162 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
+- ✅ **168/168 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
   `judge-service` first): the page's CSP, the read-only relay, the public numbers, parity with the
   service's own checkers, the CLI, and the in-browser verifier run against a fake chain built from
   recorded Arc testnet data, including tampered inputs that must never verify. The checklist builder:
@@ -392,7 +412,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 cd contracts && git submodule update --init --recursive && forge test   # 825/825, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 374/374
+cd ../judge-service && npm install && npm test                          # 378/378
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js
@@ -448,8 +468,8 @@ chunks to stay inside RPC limits.
   text presence/length, HTTP). Subjective quality is out of scope for the trust path; the
   intended path for contested/subjective work is escalation to a dispute layer (e.g. UMA /
   GenLayer Internet Court), not an LLM in the settlement path.
-- The deployed evaluators are older than this repository and cannot be upgraded. They have no settlement
-  deadline: a verdict signed before `expiredAt` can still be relayed after it, for up to a day, if the client has
+- The evaluators on Arc are older than this repository and cannot be upgraded (the one on Avalanche Fuji is current).
+  The older ones have no settlement deadline: a verdict signed before `expiredAt` can still be relayed after it, for up to a day, if the client has
   not claimed the refund by then. `supersede`, which voids an earlier verdict, is in the source here and not in them.
   They also accept a verdict signed by the job's own client or provider, if that key is on the signer list. The hosted
   judge refuses such a job itself.
@@ -459,8 +479,8 @@ chunks to stay inside RPC limits.
   jobs attributed to the provider's agent when they were funded (so unlinking later cannot hide a REJECT), never
   jobs with no budget or self-dealt jobs, and keeps its own tally beside the registry.
   It is not attachable on Circle's testnet ACP, whose hook whitelist holds only `address(0)`; an escrow
-  whose admin whitelists it can attach it, as our second Arc testnet deployment above does. The hook deployed there is
-  older than this repository and reads hook data only the way that escrow sends it. A verdict shows the delivery met the client's criteria, not
+  whose admin whitelists it can attach it, as our second Arc testnet deployment and the one on Avalanche Fuji do. The hook on
+  Arc testnet is older than this repository and reads hook data only the way that escrow sends it. A verdict shows the delivery met the client's criteria, not
   that the criteria were demanding, so a client and provider acting together can earn easy passes.
 - Per-evaluation fees are charged **out of band**: the canonical ACP exposes no per-job fee
   surface (`evaluatorFeeBP` is a single global rate only Circle can set). `withdraw()` is a
