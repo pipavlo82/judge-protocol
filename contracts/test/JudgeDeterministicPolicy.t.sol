@@ -132,6 +132,9 @@ contract JudgeDeterministicPolicyTest is Test {
         vm.warp(1792000100);
         p.onSubmitted(7, keccak256("manifest-canonical-json"), ""); // this test contract plays the router
         vm.warp(1792000300);
+        IBnbCommerce.Job memory job; // the kernel's record of job 7: only the deadline matters to check
+        job.expiredAt = 1792000301;
+        vm.mockCall(address(commerce), abi.encodeCall(IBnbCommerce.getJob, (7)), abi.encode(job));
         (uint8 verdict, bytes32 reason) = p.check(7, evidence);
         assertEq(verdict, 1, "APPROVE");
         assertEq(reason, keccak256("verdict-core-json"));
@@ -183,6 +186,31 @@ contract JudgeDeterministicPolicyTest is Test {
         bytes memory evidence = _evidence(v, signerKey);
         vm.warp(block.timestamp + 1 days + 1);
         _assertNotDecided(jobId, evidence);
+    }
+
+    // From expiredAt on the kernel refunds the client, and it would still accept a verdict too, so the policy stops there.
+    function test_fromExpiredAtOnNoVerdictSettlesAndTheClientGetsTheRefund() public {
+        uint256 jobId = _submittedJob();
+        uint256 expiredAt = commerce.getJob(jobId).expiredAt;
+        vm.warp(expiredAt - 10);
+        bytes memory pass = _evidence(_verdict(jobId, true), signerKey); // both signed in time
+        bytes memory fail_ = _evidence(_verdict(jobId, false), signerKey);
+        vm.warp(expiredAt);
+        _assertNotDecided(jobId, pass);
+        _assertNotDecided(jobId, fail_);
+        vm.warp(expiredAt + 1 hours);
+        _assertNotDecided(jobId, pass);
+        commerce.claimRefund(jobId);
+        assertEq(usdc.balanceOf(client), 100e6, "the whole budget came back");
+        assertEq(usdc.balanceOf(provider), 0);
+        assertEq(uint8(commerce.getJob(jobId).status), uint8(IBnbCommerce.JobStatus.Expired), "Expired, not Rejected");
+    }
+
+    function test_aVerdictStillSettlesInTheLastSecondBeforeExpiry() public {
+        uint256 jobId = _submittedJob();
+        vm.warp(commerce.getJob(jobId).expiredAt - 1);
+        router.settle(jobId, _evidence(_verdict(jobId, true), signerKey));
+        assertEq(usdc.balanceOf(provider), BUDGET);
     }
 
     function test_aVerdictFromBeforeTheSubmissionIsNotAVerdict() public {

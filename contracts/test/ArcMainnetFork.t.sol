@@ -66,6 +66,10 @@ contract ArcMainnetForkTest is Test {
     }
 
     function _sign(JudgeEvaluator.Verdict memory v) internal view returns (bytes memory) {
+        return _signFor(judge, v);
+    }
+
+    function _signFor(JudgeEvaluator evaluator, JudgeEvaluator.Verdict memory v) internal view returns (bytes memory) {
         bytes32 structHash = keccak256(
             abi.encode(
                 judge.VERDICT_TYPEHASH(),
@@ -79,7 +83,7 @@ contract ArcMainnetForkTest is Test {
                 v.timestamp
             )
         );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", judge.DOMAIN_SEPARATOR(), structHash));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", evaluator.DOMAIN_SEPARATOR(), structHash));
         (uint8 vv, bytes32 r, bytes32 s) = vm.sign(signerKey, digest);
         return abi.encodePacked(r, s, vv);
     }
@@ -192,6 +196,41 @@ contract ArcMainnetForkTest is Test {
         judge.relay(v, _sign(v));
         assertEq(token.balanceOf(client), 10e6, "the whole budget comes back");
         assertEq(token.balanceOf(provider), 0);
+    }
+
+    // The escrow itself accepts a verdict at any time after expiredAt, so the deadline is the evaluator's to hold.
+    function testFork_aVerdictSettledAtTheDeadlineDoesNotPayTheProvider() public onFork {
+        MockUSDC token = _standInUsdc();
+        uint256 jobId = _paidJob(token, 1e6);
+        uint256 expiredAt = acp.getJob(jobId).expiredAt;
+        vm.warp(expiredAt - 10);
+        JudgeEvaluator.Verdict memory v = _verdict(jobId, true);
+        bytes memory sig = _sign(v);
+        vm.warp(expiredAt);
+        vm.expectRevert(JudgeEvaluator.SettlementClosed.selector);
+        judge.relay(v, sig);
+        vm.prank(client);
+        acp.claimRefund(jobId);
+        assertEq(token.balanceOf(client), 10e6, "the client has the whole budget back");
+        assertEq(token.balanceOf(provider), 0);
+    }
+
+    // A known limit, kept visible: the JudgeEvaluator deployed on Arc mainnet on 2026-09-28 cannot be upgraded and has no
+    // deadline. A verdict signed in time and relayed late still settles, if the client has not claimed the refund yet.
+    // The judge service does not sign or send that late (judge-service/src/engine.js).
+    function testFork_theDeployedEvaluatorHasNoDeadline() public onFork {
+        JudgeEvaluator deployed = JudgeEvaluator(0xC9de51A6b440D834D05e22d0D500F41Df1B56321);
+        vm.prank(deployed.owner());
+        deployed.setSigner(signer, true);
+        uint256 jobId = _newJob(address(deployed));
+        vm.prank(provider);
+        acp.submit(jobId, DELIVERABLE, "");
+        uint256 expiredAt = acp.getJob(jobId).expiredAt;
+        vm.warp(expiredAt - 10);
+        JudgeEvaluator.Verdict memory v = _verdict(jobId, true);
+        vm.warp(expiredAt);
+        deployed.relay(v, _signFor(deployed, v));
+        assertEq(uint8(acp.getJob(jobId).status), uint8(IACP.JobStatus.Completed));
     }
 
     // What a mainnet run costs in gas units, for the funding estimate.

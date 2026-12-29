@@ -70,6 +70,7 @@ contract BaseLayoutEscrowStub is CallsBackOnce {
         j.evaluator = evaluator;
         j.status = status;
         j.submittedAt = submittedAt;
+        j.expiredAt = submittedAt + 1 days;
         j.budget = 1;
         j.description = "job";
     }

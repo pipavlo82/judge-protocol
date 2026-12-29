@@ -121,6 +121,7 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
     error ZeroCriteria();
     error SupersededVerdict();
     error PauseRequired();
+    error SettlementClosed();
 
     /*//////////////////////////////////////////////////////////////
                               MODIFIERS
@@ -235,6 +236,9 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (job.evaluator != address(this)) revert JobNotSubmitted();
+        // From expiredAt on the escrow refunds the client, and it would still accept a verdict too. A verdict settles
+        // strictly before that, so a job is never decided by which of two transactions lands first.
+        if (block.timestamp >= job.expiredAt) revert SettlementClosed();
         // Unreachable against an escrow that moves the job out of Submitted in the same call (as
         // Circle's and the reference escrow do): the status check above fires first. Kept as a guard
         // for an escrow that does not.

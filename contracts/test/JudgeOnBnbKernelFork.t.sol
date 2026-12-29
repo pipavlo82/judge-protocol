@@ -137,6 +137,24 @@ contract JudgeOnBnbKernelFork is Test {
         assertEq(uint8(commerce.getJob(jobId).status), uint8(IBnbCommerce.JobStatus.Submitted), "nothing moved");
     }
 
+    /// The real kernel takes complete at any time after expiredAt, so without the policy's own deadline a late relay would
+    /// pay the provider for a job the client can already take back.
+    function test_aVerdictRelayedAtTheDeadlineDoesNotPayTheProviderOnTheRealKernel() public {
+        vm.skip(!forked);
+        uint256 jobId = _submittedJob();
+        uint256 expiredAt = commerce.getJob(jobId).expiredAt;
+        uint256 providerBefore = token.balanceOf(provider);
+        uint256 clientBefore = token.balanceOf(client);
+        vm.warp(expiredAt - 10);
+        bytes memory evidence = _evidence(_verdict(jobId, true), signerKey);
+        vm.warp(expiredAt);
+        vm.expectRevert(JudgeRouter.NotDecided.selector);
+        router.settle(jobId, evidence);
+        commerce.claimRefund(jobId);
+        assertEq(token.balanceOf(client) - clientBefore, BUDGET, "refunded in full");
+        assertEq(token.balanceOf(provider), providerBefore, "the provider got nothing");
+    }
+
     function test_registeredCriteriaBindTheVerdictOnTheRealKernel() public {
         vm.skip(!forked);
         vm.prank(client);
