@@ -111,6 +111,7 @@ contract SpecEscrow is ReentrancyGuard {
     /// @dev The draft sets no deadline for a verdict or for a submission; the escrows below add the proposed ones here.
     function _checkDeadline(Job storage j) internal view virtual {}
     function _checkSubmission(Job storage j) internal view virtual {}
+    function _checkRejectWithoutWork(Job storage j) internal view virtual {}
 
     /// @dev When submitted work can be refunded: from expiredAt in the draft.
     function _submittedRefundOpens(Job storage j) internal view virtual returns (uint256) {
@@ -139,6 +140,7 @@ contract SpecEscrow is ReentrancyGuard {
         } else if (s == JobStatus.Funded || s == JobStatus.Submitted) {
             if (msg.sender != j.evaluator) revert Unauthorized();
             if (s == JobStatus.Submitted) _checkDeadline(j);
+            else _checkRejectWithoutWork(j);
         } else {
             revert WrongStatus();
         }
@@ -166,9 +168,10 @@ contract SpecEscrow is ReentrancyGuard {
 }
 
 /// @notice The same escrow with one rule the draft does not have, as proposed on Ethereum Magicians (t/27902, post 516):
-///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. Work is accepted
-///         strictly before expiredAt too, which is our addition. It still passes every test of the draft's own rules, so
-///         both can be added without breaking any of them.
+///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. The same goes for what
+///         can still happen to a Funded job: submit (our addition, in ethereum/ERCs#2439 since d8bbfe7) and reject (asked for
+///         there by achemperety). It still passes every test of the draft's own rules, so all of it can be added without
+///         breaking any of them.
 contract SpecEscrowSettleBy is SpecEscrow {
     error SettlementClosed();
     error SubmissionClosed();
@@ -181,6 +184,10 @@ contract SpecEscrowSettleBy is SpecEscrow {
 
     function _checkSubmission(Job storage j) internal view override {
         if (block.timestamp >= j.expiredAt) revert SubmissionClosed();
+    }
+
+    function _checkRejectWithoutWork(Job storage j) internal view override {
+        if (block.timestamp >= j.expiredAt) revert SettlementClosed();
     }
 }
 

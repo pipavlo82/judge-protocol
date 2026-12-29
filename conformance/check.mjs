@@ -17,7 +17,7 @@ const USAGE = `usage: node check.mjs --escrow 0x... --rpc https://...
   --token 0x...   the token it pays in, if the escrow does not say (no paymentToken())
   --block N       measure at this block (default: the newest)
   --hooks         also the draft's optional hooks, for an escrow that has them; they are counted apart
-  --proposed      also the seven tests of a deadline for submitted work, which the draft does not have
+  --proposed      also the eight tests of a deadline for submitted work, which the draft does not have
   --accept a,b    rules this escrow leaves out on purpose, by test name; any other broken rule still fails the run
   --json          print the result as JSON
 exit code: 0 every rule is followed or accepted, 1 a rule is not followed, 2 the escrow or one of the rules could not be measured

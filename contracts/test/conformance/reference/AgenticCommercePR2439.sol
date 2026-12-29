@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
-// The reference implementation as proposed in ethereum/ERCs PR #2439 (babyblueviper1/ERCs at commit 01307a18), section
+// The reference implementation as proposed in ethereum/ERCs PR #2439 (babyblueviper1/ERCs at commit ba3ec88), section
 // "Reference Implementation", AgenticCommerce.sol, renamed AgenticCommercePR2439 so it can sit beside the others: the
-// published code plus the settlement deadline in complete and reject. The ERC is released under CC0. Used only by the
-// conformance tests.
+// published code plus the settlement deadline in complete and reject, and submit closed from expiredAt on. The ERC is
+// released under CC0. Used only by the conformance tests.
 pragma solidity ^0.8.28;
 
 import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
@@ -218,6 +218,7 @@ contract AgenticCommercePR2439 is Initializable, AccessControlUpgradeable, Reent
             (job.status != JobStatus.Open || job.budget > 0)
         ) revert WrongStatus();
         if (msg.sender != job.provider) revert Unauthorized();
+        if (block.timestamp >= job.expiredAt) revert WrongStatus();
 
         bytes memory data = abi.encode(msg.sender, deliverable, optParams);
         _beforeHook(job.hook, jobId, msg.sig, data);

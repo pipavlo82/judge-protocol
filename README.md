@@ -39,7 +39,8 @@ rule of the draft is a Foundry test, run on a fork against any deployment. Re-me
 reference code, Circle's Arc testnet escrow and ArcBounty's Arc mainnet escrow pass 25 of 29, G2 Jobs and BNB Chain's
 escrow 28 and Virtuals' AgenticCommerceV3 on Base 22, with what each difference means and which ones can move money. The reference
 fix first proposed in ethereum/ERCs#2144 passes 29 of 29, and the PR narrowed to the expectedBudget check passes 26;
-the settlement deadline proposed in ethereum/ERCs#2439 passes all six tests we wrote for that rule;
+the settlement deadline proposed in ethereum/ERCs#2439 passes every test of that rule as the PR states it, and the PR's limit
+on `submit` came out of these tests;
 the ERC-8183 authors' own repository (erc-8183/base-contracts at
 `142e669`) passes 23, each difference being a place where its `eip.md` has moved past the published text.
 The draft's optional hooks have tests of their own. The draft and its reference code hand a hook different data, so a hook
@@ -49,8 +50,9 @@ written for one can stop the payment on the other ([what we found](docs/CONFORMA
 
 **For evaluator builders:** [`docs/EVALUATOR-PROFILE.md`](docs/EVALUATOR-PROFILE.md) has ten checks for the contract a job
 names as its evaluator: when it settles, and where the money goes. JudgeEvaluator in this repository passes 10 of 10 and our
-older one on Arc mainnet 6 of 9. The same checks run on an evaluator we did not write, achemperety's zero-knowledge
-ProofEvaluator8183 on Base Sepolia.
+older one on Arc mainnet 6 of 9. They also run on an evaluator we did not write, achemperety's zero-knowledge
+ProofEvaluator8183 on Base Sepolia: nine of ten passed, its author fixed the tenth the same day, and that project now runs all
+ten [in its own CI](https://github.com/achemperety/exactzk-zk-inference-escrow/commit/f17cd796fbc202555a7e18f3315f2a7d1c6b045a).
 
 ## See it work
 
@@ -272,7 +274,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         762 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         764 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -307,12 +309,12 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **762/762 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
+- ✅ **764/764 contract tests** (`cd contracts && forge test`): 112 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 60 for the arbitrator,
-  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 442 for the ERC-8183 conformance
+  49 for the ERC-8004 hook, 68 for the BNB Chain policy and router, and 444 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
   settlement deadline added), run on the reference fix proposed in ethereum/ERCs#2144, and 2 of them show that the authors'
-  implementation pays the evaluator fee only on completion. 240 of the 442 are the same rules run on seven escrows of which
+  implementation pays the evaluator fee only on completion. 241 of the 444 are the same rules run on seven escrows of which
   the suite is told only the address, and 70 check the hook tests and show what the two ways of calling a hook do to a job. 11 tests hold the evaluators to the settlement deadline:
   from the moment a refund opens, no verdict settles. 31 are the evaluator profile: ten checks on JudgeEvaluator, the
   same ten on a small correct evaluator, and 11 that plant a mistake in it, or none, and name the checks that must fail.
@@ -381,7 +383,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 762/762, plus 40 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 764/764, plus 40 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 363/363

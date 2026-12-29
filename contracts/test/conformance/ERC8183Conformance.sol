@@ -523,8 +523,8 @@ abstract contract ERC8183Conformance is Test {
         assertTrue(_status(jobId) == verdictFirst, "the order of two transactions decided who was paid");
     }
 
-    /// Ours, not in that post: submit has to stop when the refund of a Funded job opens. If it does not, work handed in
-    /// at expiredAt can never be paid; and where settleBy is later than expiredAt, submit and claimRefund race each
+    /// Ours, not in that post, and in ethereum/ERCs#2439 since d8bbfe7: submit has to stop when the refund of a Funded job
+    /// opens. If it does not, work handed in at expiredAt can never be paid; and where settleBy is later than expiredAt, submit and claimRefund race each
     /// other the way complete and claimRefund did (SubmitAfterExpiry.t.sol).
     function test_proposed_submit_revertsFromExpiredAt() public proposed {
         uint256 jobId = _funded();
@@ -535,6 +535,19 @@ abstract contract ERC8183Conformance is Test {
         vm.revertToState(start);
         vm.warp(expiredAt);
         assertTrue(_fails(provider, _submitData(jobId, DELIVERABLE)), "work was accepted although the refund was open");
+    }
+
+    /// Asked for by achemperety in ethereum/ERCs#2439: reject of a Funded job has to stop there too. The client gets the same
+    /// money back either way, but the order of two transactions decides whether the job's record says Rejected or Expired.
+    function test_proposed_reject_ofAFundedJobRevertsFromExpiredAt() public proposed {
+        uint256 jobId = _funded();
+        uint256 expiredAt = _job(jobId).expiredAt;
+        uint256 start = vm.snapshotState();
+        vm.warp(expiredAt - 1);
+        _must(evaluator, _rejectData(jobId, REASON), "reject of a Funded job one second before expiredAt");
+        vm.revertToState(start);
+        vm.warp(expiredAt);
+        assertTrue(_fails(evaluator, _rejectData(jobId, REASON)), "a job without work was rejected although the refund was open");
     }
 
     // ───────────── log reading ─────────────
