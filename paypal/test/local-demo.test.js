@@ -21,7 +21,7 @@ test("the credential-free preview starts and its simulator accepts the browser c
   });
   const base = `http://127.0.0.1:${port}`;
   let healthy = false;
-  for (let attempt = 0; attempt < 50 && !healthy; attempt++) {
+  for (let attempt = 0; attempt < 300 && !healthy; attempt++) { // up to 30 s: a busy machine takes a while to start it
     if (child.exitCode !== null) assert.fail(`preview exited: ${output}`);
     try { healthy = (await fetch(`${base}/api/health`)).ok; } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
   }

@@ -109,7 +109,24 @@ export function reviewerDecision(m, now = BigInt(Math.floor(Date.now() / 1000)))
 
 // One fenced block that opens and closes on its own lines. Stricter than the general extractor on purpose: a
 // description that anyone can read must show exactly the criteria the ruling uses.
-const FENCE = /^```judge-criteria[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
+const OPENING = /^```judge-criteria[ \t]*\r?\n/gm;
+const CLOSING = /^```[ \t]*$/gm;
+
+/** Those blocks, in linear time. One expression for the whole block would search the rest of the text again for every opening fence. */
+export function fencedBlocks(text) {
+  const blocks = [];
+  for (let at = 0; ;) {
+    OPENING.lastIndex = at;
+    const opening = OPENING.exec(text);
+    if (!opening) return blocks;
+    const start = opening.index + opening[0].length;
+    CLOSING.lastIndex = start;
+    const closing = CLOSING.exec(text);
+    if (!closing) return blocks; // and nothing closes a later opening fence either
+    blocks.push({ index: opening.index, text: text.slice(start, closing.index) });
+    at = closing.index + closing[0].length;
+  }
+}
 
 /** The criteria from a bounty description: exactly one visible judge-criteria block, or an error saying why not. */
 export function criteriaFromDescription(bytes) {
@@ -117,14 +134,14 @@ export function criteriaFromDescription(bytes) {
   if (/^(````|~~~)/m.test(text)) {
     return { error: "the description has a longer code fence (```` or ~~~), and a judge-criteria block must not be nested in one" };
   }
-  const blocks = [...text.matchAll(FENCE)];
+  const blocks = fencedBlocks(text);
   if (blocks.length === 0) return { error: "the description has no judge-criteria block (a line of ```judge-criteria, the JSON, then a line of ```)" };
   if (blocks.length > 1) return { error: `the description must hold exactly one judge-criteria block, and it holds ${blocks.length}` };
   const before = text.slice(0, blocks[0].index);
   if (before.lastIndexOf("<!--") > before.lastIndexOf("-->")) {
     return { error: "the judge-criteria block sits inside an HTML comment, where readers of the bounty would not see it" };
   }
-  try { return { criteria: JSON.parse(blocks[0][1]) }; } catch { return { error: "the judge-criteria block's JSON does not parse" }; }
+  try { return { criteria: JSON.parse(blocks[0].text) }; } catch { return { error: "the judge-criteria block's JSON does not parse" }; }
 }
 
 /** One hash over everything that identifies a ruling on chain, so no field of the document can change unnoticed. */

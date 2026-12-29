@@ -10,6 +10,7 @@ import {
   InvalidCriteriaError,
   LIMITS,
   hasWholeWord,
+  wholeWordsIn,
 } from "../src/checkers/index.js";
 
 const deliverable = { content: Buffer.from("hello world"), source: "test" };
@@ -85,6 +86,7 @@ test("passThreshold may be omitted and defaults to all-must-pass (100)", async (
 
 /* ---- one shared list of cases: the judge, the kit and the verifier must agree ---- */
 import { CRITERIA_CASES } from "./helpers/criteria-cases.js";
+import { cpuMs } from "./helpers/cpu-ms.js";
 
 test("every shared criteria case gets the expected answer, and invalid ones abstain instead of crashing", async () => {
   for (const [label, criteria, valid] of CRITERIA_CASES) {
@@ -203,14 +205,28 @@ test("whole words use the pinned Unicode 17.0.0 table, identical to the one in t
   assert.equal(hasWholeWord("\u{1D7D8}USDC", "USDC"), false, "a mathematical digit (Nd) is a word character");
 });
 
-test("whole words stay fast with thousands of distinct terms (no regular expression per term)", () => {
+test("whole words stay fast with thousands of distinct terms (no regular expression per term)", async () => {
   // Criteria may carry 64 checks of 256 terms each. A per-term regex over the pinned
   // table cost about 50 seconds for 16,384 terms and kept growing in a warm process.
   const text = "Paid in USDC on Arc for ERC-8183 work, settled in USDC. ".repeat(40);
-  const started = performance.now();
-  for (let i = 0; i < 4096; i++) hasWholeWord(text, `term-${i}`);
-  assert.equal(hasWholeWord(text, "USDC"), true);
-  assert.ok(performance.now() - started < 1500, `4,096 distinct terms took ${Math.round(performance.now() - started)} ms`);
+  const ms = await cpuMs(() => {
+    for (let i = 0; i < 4096; i++) hasWholeWord(text, `term-${i}`);
+    assert.equal(hasWholeWord(text, "USDC"), true);
+  });
+  assert.ok(ms < 1500, `4,096 distinct terms took ${ms} ms`);
+});
+
+test("whole words stay fast when a term matches everywhere and counts nowhere", async () => {
+  // On a text of one letter, "a" matches at every position and is refused at each. Named 256 times, in 1 KB of criteria, it took 6 seconds.
+  for (const [what, text, checks] of [
+    ["one letter, 256 times", "a".repeat(1_000_000), [Array(256).fill("a")]],
+    ["1 to 256 letters", "a".repeat(1_000_000), [Array.from({ length: 256 }, (_, i) => "a".repeat(i + 1))]],
+    ["more than one word, in all 64 checks", "x" + "-a".repeat(500_000), Array(64).fill(["-a".repeat(64)])],
+  ]) {
+    const criteria = { checks: checks.map((all) => ({ kind: "contains", params: { all, wholeWords: true } })) };
+    const ms = await cpuMs(async () => assert.equal((await runAllChecks(criteria, { content: Buffer.from(text), source: "test" })).score, 0, what));
+    assert.ok(ms < 1500, `${what}: took ${ms} ms`);
+  }
 });
 
 test("whole words: the scan gives exactly the code-point answer, which a V8 regex does not always give", async () => {
@@ -237,7 +253,10 @@ test("whole words: the scan gives exactly the code-point answer, which a V8 rege
     const text = Array.from({ length: Math.floor(rnd() * 9) }, () => pick(PIECES)).join("");
     const term = pick(TERMS);
     assert.equal(hasWholeWord(text, term), reference(text, term), JSON.stringify({ text, term }));
+    const found = wholeWordsIn(text);
+    for (const t of [...TERMS, ...TERMS]) assert.equal(found(t), reference(text, t), JSON.stringify({ text, term: t }));
   }
   // V8's /u regex matched an empty term between the two halves of U+1D7D8 here; code points say no.
   assert.equal(hasWholeWord("DC x\u{1D7D8}USDC\u0663\u00e9", ""), false);
+  assert.equal(wholeWordsIn("DC x\u{1D7D8}USDC\u0663\u00e9")(""), false);
 });

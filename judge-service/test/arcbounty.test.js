@@ -3,8 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { keccak256, toBytes, stringToBytes } from "viem";
+import { blockCorpus } from "./helpers/block-corpus.js";
+import { cpuMs } from "./helpers/cpu-ms.js";
 import {
-  cidV0, parseIpfsLink, escrowCommitmentOf, reviewerDecision, ruleOnSubmission, criteriaFromDescription,
+  cidV0, parseIpfsLink, escrowCommitmentOf, reviewerDecision, ruleOnSubmission, criteriaFromDescription, fencedBlocks,
   rulingHashOf, blockAtOrAfter, readBounty, fetchVerified, runCli, MAX_SINGLE_BLOCK, ARCBOUNTY_NETWORKS,
 } from "../src/arcbounty.js";
 
@@ -246,11 +248,33 @@ test("a criteria block hidden in an HTML comment or nested in a longer fence is 
   assert.match(nested.error, /longer code fence/);
 });
 
-test("a pathological description is refused quickly", () => {
-  const t0 = Date.now();
-  const r = criteriaFromDescription(withBlock("```judge-criteria" + " ".repeat(200000)));
-  assert.ok(r.error);
-  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+test("the blocks found are exactly the ones the expression finds, on every description in the corpus", () => {
+  // The expression the search replaced. It is quadratic when opening fences are never closed, so it stays here as the oracle.
+  const FENCE = /^```judge-criteria[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
+  const parts = ["```judge-criteria\n", "```judge-criteria \t\r\n", "```judge-criteria", "```\n", "``` \t\r\n", "```", "```x\n", "\n", "\r", "\u2028", " ", "{}", "x\n"];
+  let seed = 20261229;
+  const next = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed >>> 8) % n; };
+  const corpus = [...blockCorpus(), ...Array.from({ length: 20000 }, () => Array.from({ length: next(12) }, () => parts[next(parts.length)]).join(""))];
+  const found = [0, 0, 0];
+  for (const text of corpus) {
+    const want = [...text.matchAll(FENCE)].map((m) => ({ index: m.index, text: m[1] }));
+    assert.deepEqual(fencedBlocks(text), want, JSON.stringify(text));
+    found[Math.min(want.length, 2)]++;
+  }
+  assert.ok(found.every((n) => n > 200), `the corpus has too few descriptions with no, one or several blocks: ${found}`);
+});
+
+test("a description made to be slow is refused in milliseconds, up to the longest one the judge reads", async () => {
+  const fill = (s) => s.repeat(Math.floor(MAX_SINGLE_BLOCK / s.length));
+  for (const [what, text] of Object.entries({
+    "spaces after an opening fence": "```judge-criteria" + " ".repeat(200000),
+    "opening fences that nothing closes": fill("```judge-criteria\n"),
+    "lines that almost close the block": "```judge-criteria\n" + fill("``` x\n"),
+    "one block after another": fill("```judge-criteria\n```\n"),
+  })) {
+    const ms = await cpuMs(() => assert.ok(criteriaFromDescription(withBlock(text)).error, what));
+    assert.ok(ms < 300, `${what}: took ${ms} ms`);
+  }
 });
 
 test("the rulingHash binds the chain, the contracts, both links and the submission block", async () => {

@@ -85,6 +85,36 @@ export function hasWholeWord(text, term) {
   return false;
 }
 
+/** The words of a text: its runs of word characters, each as long as it goes. */
+function wordsOf(text) {
+  const words = new Set();
+  let start = -1;
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i);
+    if (!isWordCodePoint(cp)) {
+      if (start !== -1) words.add(text.slice(start, i));
+      start = -1;
+    } else if (start === -1) start = i;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  if (start !== -1) words.add(text.slice(start));
+  return words;
+}
+const isOneWord = (term) => term !== "" && [...term].every((c) => isWordCodePoint(c.codePointAt(0)));
+
+/**
+ * hasWholeWord for many terms on one text, with each different term answered once. A term that is one word is looked up among
+ * the text's own words: searched for instead, "a" in "aaaa..." would match, and be refused, at every position.
+ */
+export function wholeWordsIn(text) {
+  const answers = new Map();
+  let words;
+  return (term) => {
+    if (!answers.has(term)) answers.set(term, isOneWord(term) ? (words ??= wordsOf(text)).has(term) : hasWholeWord(text, term));
+    return answers.get(term);
+  };
+}
+
 /** json: the deliverable is JSON of the shape the criteria pin (json-shape.js; docs/CRITERIA.md, "json"). */
 function checkJson(spec, deliverable) {
   let value;
@@ -97,11 +127,18 @@ function checkJson(spec, deliverable) {
   return { pass: count === 0, detail: count === 0 ? "json ok" : `${count} problem${count === 1 ? "" : "s"}: ${shown.join("; ")}` };
 }
 
+// The search of each deliverable's bytes, so that a term named in several checks is still answered once.
+const searches = new WeakMap();
+function wholeWordsOf(content, text) {
+  if (!searches.has(content)) searches.set(content, wholeWordsIn(text));
+  return searches.get(content);
+}
+
 /** Required terms, literal and case-sensitive; with wholeWords, each must stand on its own. */
 function checkContains(spec, deliverable) {
   const text = deliverable.content.toString("utf8");
   const terms = spec.all || [];
-  const found = spec.wholeWords === true ? (t) => hasWholeWord(text, t) : (t) => text.includes(t);
+  const found = spec.wholeWords === true ? wholeWordsOf(deliverable.content, text) : (t) => text.includes(t);
   const missing = terms.filter((t) => !found(t));
   const pass = missing.length === 0;
   return { pass, detail: pass ? `all ${terms.length} terms present${spec.wholeWords === true ? " as whole words" : ""}` : `missing terms: ${missing.join(", ")}` };
