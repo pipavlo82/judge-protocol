@@ -88,6 +88,31 @@ the registry, but not out of the tally. Only the judge's own verdicts are counte
 or grading its own job, writes nothing. A registry failure never blocks a payout. A verdict shows the delivery met
 the client's criteria, not that the criteria were demanding, so weigh this feedback by who the clients were.
 
+## Avalanche
+
+Tested against the chain as it is today, not deployed there yet. `contracts/test/AvalancheFork.t.sol` runs
+`DeployKit.s.sol` on a fork of the C-Chain or Fuji, with Circle's native USDC and the ERC-8004 registries both networks
+already have. A pass pays the provider, a reject refunds the client, and both are written to the provider agent's
+ERC-8004 reputation. A verdict that arrives at the job's deadline is refused, and so is one signed for another chain.
+
+```bash
+cd contracts
+AVALANCHE_RPC=https://api.avax.network/ext/bc/C/rpc forge test --match-contract AvalancheFork         # C-Chain
+AVALANCHE_RPC=https://api.avax-test.network/ext/bc/C/rpc forge test --match-contract AvalancheFork    # Fuji
+```
+
+| | C-Chain (43114) | Fuji (43113) |
+|---|---|---|
+| USDC (`KIT_TOKEN`) | `0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E` | `0x5425890298aed601595a70AB815c96711a31Bc65` |
+| RPC for the judge and `verify.js` | `https://avalanche-c-chain-rpc.publicnode.com` | `https://avalanche-fuji-c-chain-rpc.publicnode.com` |
+
+Use an RPC that allows log searches of 5,000 blocks, like the two above. Avalanche's own public endpoints stop at 100
+(checked 2026-12-29), so `verify.js` cannot read the provider's submission there and ends INCOMPLETE.
+
+The judge service and `verify.js` were rehearsed on a Fuji fork the same day: one job passed and was paid, one was
+rejected and refunded, and both rulings came back VERIFIED. Deploying the escrow, the evaluator and the hook takes about
+8 million gas.
+
 ## Rehearse first
 
 Rehearse on a local fork before spending real gas: `anvil --fork-url $RPC`, then the same commands against
