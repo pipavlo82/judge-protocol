@@ -91,6 +91,7 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
     error NotOpen();
     error NothingRegistered();
     error PauseRequired();
+    error PartyToTheJob();
 
     modifier onlyRouter() {
         if (msg.sender != router) revert NotRouter();
@@ -139,12 +140,13 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
         if (criteriaHash == bytes32(0)) revert ZeroCriteria();
         if (jobCriteria[jobId] != bytes32(0)) revert AlreadyRegistered();
         if (IJobPolicySource(router).jobPolicy(jobId) != address(this)) revert NotThisPolicy();
-        if (uint8(IBnbCommerce(commerce).getJob(jobId).status) >= uint8(IBnbCommerce.JobStatus.Submitted)) revert NotOpen();
+        IBnbCommerce.Job memory job = IBnbCommerce(commerce).getJob(jobId);
+        if (_isParty(job, msg.sender)) revert PartyToTheJob();
+        if (uint8(job.status) >= uint8(IBnbCommerce.JobStatus.Submitted)) revert NotOpen();
         jobCriteria[jobId] = criteriaHash;
         emit CriteriaRegistered(jobId, criteriaHash);
     }
 
-    /// @notice No time-based approval: a job settles only on a Judge verdict (or expires on the kernel).
     /// @notice Owner recovery for a wrong criteria hash (a mistaken or since-revoked signer's). Before submission it
     ///         works at any time. After the provider has submitted it works only while the guardian has paused the
     ///         policy: the criteria the provider delivered against are bound, and undoing that is an emergency step
@@ -160,13 +162,21 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
     }
 
     /// @notice A signer (or the owner) voids every verdict for `jobId` signed up to now, before signing a corrected
-    ///         one, so a superseded verdict cannot be relayed later. Only verdicts with a later timestamp count.
+    ///         one, so a superseded verdict cannot be relayed later. Only verdicts with a later timestamp count. A party to
+    ///         the job cannot, or it could void an honest verdict until the kernel refunds.
     function supersede(uint256 jobId) external {
         if (!isSigner[msg.sender] && msg.sender != owner()) revert NotSigner();
+        if (_isParty(IBnbCommerce(commerce).getJob(jobId), msg.sender)) revert PartyToTheJob();
         verdictFloor[jobId] = uint64(block.timestamp);
         emit VerdictsSuperseded(jobId, uint64(block.timestamp));
     }
 
+    /// @dev Nobody decides anything about their own job, not even with a key on the list.
+    function _isParty(IBnbCommerce.Job memory job, address who) internal pure returns (bool) {
+        return who == job.provider || who == job.client;
+    }
+
+    /// @notice No time-based approval: a job settles only on a Judge verdict (or expires on the kernel).
     function disputeWindow() external pure returns (uint64) {
         return 0;
     }
@@ -194,9 +204,11 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
         if (v.timestamp <= verdictFloor[jobId]) return (PENDING, bytes32(0)); // superseded by a later verdict
         // From expiredAt on the kernel refunds the client, and it would still accept a verdict too. A verdict counts
         // strictly before that, so a job is never decided by which of two transactions lands first.
-        if (block.timestamp >= IBnbCommerce(commerce).getJob(jobId).expiredAt) return (PENDING, bytes32(0));
+        IBnbCommerce.Job memory job = IBnbCommerce(commerce).getJob(jobId);
+        if (block.timestamp >= job.expiredAt) return (PENDING, bytes32(0));
         (address recovered, ECDSA.RecoverError err,) = _hashTypedDataV4(_hashVerdict(v)).tryRecover(sig);
         if (err != ECDSA.RecoverError.NoError || !isSigner[recovered]) return (PENDING, bytes32(0));
+        if (_isParty(job, recovered)) return (PENDING, bytes32(0));
         return (v.pass ? APPROVE : REJECT, v.evidenceHash);
     }
 

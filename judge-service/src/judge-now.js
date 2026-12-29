@@ -12,7 +12,7 @@
 import { parseAbiItem, decodeEventLog } from "viem";
 import { config } from "./config.js";
 import { acpAbi, judgeAbi, STATUS } from "./abi.js";
-import { prepareRuling, settleRuling, offerToErc8412, attesterFor, pollOnce, isRevert, tooLate, START_MARGIN_S, MIN_BUDGET } from "./engine.js";
+import { prepareRuling, settleRuling, offerToErc8412, attesterFor, pollOnce, isRevert, tooLate, ownJob, START_MARGIN_S, MIN_BUDGET } from "./engine.js";
 import { extractCriteria, criteriaHash } from "./criteria.js";
 import { validateCriteria } from "./checkers/index.js";
 import { makeClients as defaultMakeClients, makePublicClient as defaultMakePublicClient } from "./signer.js";
@@ -212,6 +212,8 @@ export async function rulingPrecheck(input = {}, deps = {}) {
   if (BigInt(job.budget ?? 0n) < MIN_BUDGET) {
     return reply(200, { result: "skipped", jobId, reason: `budget ${job.budget} is below the minimum of ${MIN_BUDGET} (USDC 6-decimal units)` });
   }
+  const own = ownJob(job, clients.signerAccount.address);
+  if (own) return reply(422, { result: "abstained", jobId, reason: own.reason });
   const criteria = extractCriteria(job.description);
   if (!criteria) return reply(422, { result: "abstained", jobId, reason: "no judge-criteria block in the job description" });
   const v = validateCriteria(criteria);

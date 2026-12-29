@@ -138,6 +138,16 @@ export async function offerToErc8412(prepared, judged, attest) {
 }
 
 /**
+ * Nobody judges their own job. The evaluators deployed so far would pay on any verdict their signer signed, also when
+ * that key is the job's client or provider, so the judge refuses such a job itself. Null when it has no part in it.
+ */
+export function ownJob(job, signer) {
+  const is = (address) => String(address).toLowerCase() === String(signer).toLowerCase();
+  const role = is(job.client) ? "client" : is(job.provider) ? "provider" : null;
+  return role && { outcome: "abstain", reason: `the judge's own key is this job's ${role}, and nobody judges their own job` };
+}
+
+/**
  * Everything up to the verdict, without signing, storing or sending anything:
  * read the job, validate the criteria, load the provider's deliverable, check
  * it against the commitment and run the checks. A paid ruling takes payment
@@ -158,6 +168,7 @@ export async function prepareRuling(jobId, deliverableHash, clients, submitTxHas
   const description = job.description ?? job[4];
   const budget = BigInt(job.budget ?? job[5] ?? 0n);
   const client = job.client ?? job[1];
+  const provider = job.provider ?? job[2];
   const expiredAt = BigInt(job.expiredAt ?? job[6] ?? 0n);
   if (evaluator.toLowerCase() !== config.judgeAddress.toLowerCase()) {
     return { outcome: "not-ours" }; // silent: the vast majority of chain traffic
@@ -165,6 +176,11 @@ export async function prepareRuling(jobId, deliverableHash, clients, submitTxHas
   if (STATUS[status] !== "Submitted") {
     log(`skip: status ${STATUS[status]}`);
     return { outcome: "skip", reason: `status is ${STATUS[status]}, not Submitted` };
+  }
+  const own = ownJob({ client, provider }, signerAccount.address);
+  if (own) {
+    log(`abstain: ${own.reason}`);
+    return own;
   }
   const late = await tooLate(publicClient, expiredAt, START_MARGIN_S);
   if (late) {

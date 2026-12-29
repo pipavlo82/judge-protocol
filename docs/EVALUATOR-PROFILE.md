@@ -37,6 +37,19 @@ Measured on 2026-12-29.
 
 A failed check is a difference worth knowing about, not by itself a vulnerability.
 
+## Predge's checks on the same evaluator
+
+[Predge's evaluator-checks](https://github.com/predgeAI/evaluator-checks) look at what a verdict is bound to: the job, the
+chain, the evaluator, the outcome and who signed it. Its 14 checks run here unchanged on JudgeEvaluator
+(`contracts/test/evaluator/PredgeChecks.t.sol`). 11 pass, and 3 do not apply, because a delivery here is one hash and not a
+list, and there is no dispute.
+
+On the first run, on 2026-12-30, check 12 failed. A signer key that also belonged to the job's provider could approve the
+provider's own work and be paid, and none of our ten checks looks at that. The contracts in this repository now refuse a verdict
+signed by the job's client or provider, and neither of them can bind criteria to that job or void a verdict on it. The evaluators
+deployed on Arc are older and allow all three, so our hosted judge never signs for a job its own key has a part in. No contract can see that a signer holds a second wallet. That is what recomputing a verdict is
+for.
+
 ## Why the deadline is the evaluator's to hold
 
 The draft opens `claimRefund` at `expiredAt` and gives `complete` and `reject` no time limit. A late `complete` still pays on
@@ -125,8 +138,8 @@ and `EvaluatorProfileProofEvaluator8183` in `EvaluatorProfile.t.sol` are example
 ## Limits
 
 - Whether a verdict is right is outside it. The checks ask what the contract does with a verdict.
-- It does not test what a verdict is bound to: another job, chain or contract, a repeated item, a dispute.
-  [Predge's evaluator-checks](https://github.com/predgeAI/evaluator-checks) does, so use both.
+- It does not test what a verdict is bound to: another job, chain or contract, a repeated item, a dispute, or a signer who
+  is a party to the job. [Predge's checks](#predges-checks-on-the-same-evaluator) do, so use both.
 - The escrow in these runs is the ERC's reference code, except for our Arc mainnet contract, which is tied to its live
   escrow. On Arc a standard ERC-20 stands in for USDC, because a local fork cannot move Arc's native USDC.
 - Passing is not an audit.

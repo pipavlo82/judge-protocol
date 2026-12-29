@@ -22,20 +22,19 @@ function undo(s) {
   const close = s.lastIndexOf("}");
   s = s.slice(0, readerStart) + s.slice(close);
   const pairs = [
-    ["        (IACP.JobStatus status, address evaluator,,) = _jobState(jobId);\n        if (evaluator != address(this)) revert NotThisJudge();\n        if (uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();",
-     "        IACP.Job memory job = acp.getJob(jobId);\n        if (job.evaluator != address(this)) revert NotThisJudge();\n        if (uint8(job.status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();"],
-    ["        (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 refundOpens) = _jobState(v.jobId);",
-     "        IACP.Job memory job = acp.getJob(v.jobId);"],
-    ["        if (status != IACP.JobStatus.Submitted) revert JobNotSubmitted();\n        if (evaluator != address(this)) revert JobNotSubmitted();",
-     "        if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();\n        if (job.evaluator != address(this)) revert JobNotSubmitted();"],
-    ["        (IACP.JobStatus status,,,) = _jobState(jobId);\n        if (!paused && uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();",
+    ["        BaseJob memory job = _readJob(jobId);", "        IACP.Job memory job = acp.getJob(jobId);"],
+    ["        if (job.status >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();", "        if (uint8(job.status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();"],
+    ["        BaseJob memory job = _readJob(v.jobId);", "        IACP.Job memory job = acp.getJob(v.jobId);"],
+    ["        _notAParty(_readJob(jobId), msg.sender);", "        _notAParty(acp.getJob(jobId), msg.sender);"],
+    ["    function _notAParty(BaseJob memory job, address who)", "    function _notAParty(IACP.Job memory job, address who)"],
+    ["        if (job.status != uint8(IACP.JobStatus.Submitted)) revert JobNotSubmitted();", "        if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();"],
+    ["        if (!paused && _readJob(jobId).status >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();",
      "        if (!paused && uint8(acp.getJob(jobId).status) >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();"],
-    // This escrow opens the refund of submitted work later than expiredAt, so the deadline starts from the reader's time.
-    ["        if (block.timestamp >= _settleBy(v.jobId, refundOpens)) revert SettlementClosed();",
-     "        if (block.timestamp >= _settleBy(v.jobId, job.expiredAt)) revert SettlementClosed();"],
+    // This escrow opens the refund of submitted work later than expiredAt, so the deadline starts from that later time.
+    ["_settleBy(v.jobId, uint256(job.expiredAt) + _gracePeriod())", "_settleBy(v.jobId, job.expiredAt)"],
     // The one rule only the base layout can enforce: its escrow records when the provider submitted.
     ["    error VerdictBeforeSubmission();\n", ""],
-    ["        // A verdict signed before the provider submitted cannot have judged this submission.\n        if (v.timestamp < submittedAt) revert VerdictBeforeSubmission();\n", ""],
+    ["        // A verdict signed before the provider submitted cannot have judged this submission.\n        if (v.timestamp < job.submittedAt) revert VerdictBeforeSubmission();\n", ""],
   ];
   for (const [from, to] of pairs) {
     assert.equal(s.split(from).length, 2, `exactly one changed read: ${from.split("\n")[0].trim()}`);
@@ -49,6 +48,6 @@ test("JudgeEvaluatorBaseLayout differs from JudgeEvaluator only in how it reads 
 });
 
 test("the original JudgeEvaluator still reads the published 9-field layout", () => {
-  assert.equal(original.split("acp.getJob(").length - 1, 3);
-  assert.ok(!original.includes("_jobState"));
+  assert.equal(original.split("acp.getJob(").length - 1, 4);
+  assert.ok(!original.includes("_readJob"));
 });

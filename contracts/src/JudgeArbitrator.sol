@@ -117,6 +117,7 @@ contract JudgeArbitrator is ReentrancyGuard, Ownable2Step, EIP712 {
     error RenounceDisabled();
     error SupersededRuling();
     error NotSignerOrOwner();
+    error PartyToTheJob();
 
     /*//////////////////////////////////////////////////////////////
                              CONSTRUCTOR
@@ -164,6 +165,7 @@ contract JudgeArbitrator is ReentrancyGuard, Ownable2Step, EIP712 {
         IBountyAdapter.BountyMeta memory b = adapter.bounties(r.jobId);
         if (b.poster == address(0)) revert UnknownBounty();
         if (!b.inDispute || b.resolved) revert NotInDispute();
+        _notAParty(b, signer);
         if (keccak256(bytes(b.submittedResultHash)) != r.submissionHash) revert SubmissionMismatch();
         if (keccak256(bytes(b.ipfsDescHash)) != r.descriptionHash) revert DescriptionMismatch();
 
@@ -192,11 +194,18 @@ contract JudgeArbitrator is ReentrancyGuard, Ownable2Step, EIP712 {
     }
 
     /// @notice An active signer (or the owner) voids every ruling for dispute `jobId` signed up to now, before signing
-    ///         a corrected one, so a superseded ruling cannot be applied later. Only a later ruling then counts.
+    ///         a corrected one, so a superseded ruling cannot be applied later. Only a later ruling then counts. The
+    ///         worker and the poster cannot, or one of them could void an honest ruling for as long as the dispute lasts.
     function supersede(uint256 jobId) external {
         if (!isActiveSigner(msg.sender) && msg.sender != owner()) revert NotSignerOrOwner();
+        _notAParty(adapter.bounties(jobId), msg.sender);
         rulingFloor[jobId] = uint64(block.timestamp);
         emit RulingsSuperseded(jobId, uint64(block.timestamp));
+    }
+
+    /// @dev Nobody decides anything about their own dispute, not even with a key on the list.
+    function _notAParty(IBountyAdapter.BountyMeta memory b, address who) internal pure {
+        if (who == b.assignedProvider || who == b.poster) revert PartyToTheJob();
     }
 
     /// @notice The EIP-712 digest a signer signs for `r`, for off-chain tooling.

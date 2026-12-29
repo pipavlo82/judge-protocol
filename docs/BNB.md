@@ -51,8 +51,8 @@ sections). A client that calls the kernel itself can name the evaluator and the 
 
 ## What settles a job, and what never does
 
-`check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key,
-names this job, matches the deliverable hash the kernel recorded at submission (the router tells the policy on the
+`check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key
+that is neither the job's client nor its provider, names this job, matches the deliverable hash the kernel recorded at submission (the router tells the policy on the
 kernel's submit hook), is consistent (`pass` implies `score >= threshold`), is not older than one day, is not dated
 ahead of the chain's clock, is not dated before the submission, reaches the chain before the job's `expiredAt`, and,
 when criteria were registered for the job, carries that `criteriaHash`. The kernel itself still takes a verdict after
@@ -65,15 +65,16 @@ nobody settles refunds its client on expiry, exactly as it would under the refer
 
 `registerCriteria(jobId, criteriaHash)` is the same optional commitment `JudgeEvaluator.registerCriteria` offers on
 Arc: a judge signer or the owner binds the acceptance criteria to a job before the provider submits (write-once, only
-while the job is Open or Funded, only for a job the router bound to this policy, refused while paused). The criteria
+while the job is Open or Funded, only for a job the router bound to this policy, refused while paused, and never by the
+job's own client or provider). The criteria
 are also committed in the immutable job description, so this is explicit, not required.
 
 ## Roles
 
 | Who | Can |
 |---|---|
-| judge signer | sign verdicts; register criteria |
-| owner (Ownable2Step, renounce disabled) | add or remove signers; set the guardian; register criteria |
+| judge signer | sign verdicts; register criteria; void a verdict (`supersede`). None of it on a job it is a party to |
+| owner (Ownable2Step, renounce disabled) | add or remove signers; set the guardian; register criteria and void a verdict, on jobs it is not a party to |
 | guardian | pause and unpause the policy (pause only stops settlement; refunds are the kernel's) |
 | router owner | whitelist policies |
 | client | bind a whitelisted policy to its own job before funding (`registerJob`) |

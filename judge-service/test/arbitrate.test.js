@@ -144,6 +144,14 @@ test("no signature unless our contract holds the role, serves this adapter, runs
   }
 });
 
+test("no signature from a key that belongs to the bounty's worker or poster", async () => {
+  for (const party of ["assignedProvider", "poster"]) {
+    const { cid, deps } = await setup({ over: { [party]: signer.address.toLowerCase() } });
+    await assert.rejects(prepareRuling({ jobId: "7", network: NET, arbitrator: ARBITRATOR, cid, signerAddress: signer.address, ...deps }),
+      /refused: .*is a party to job 7/);
+  }
+});
+
 test("no signature when the deployed contract computes another digest", async () => {
   const { cid, deps } = await setup({ arb: { digestFor: () => "0x" + "00".repeat(32) } });
   await assert.rejects(prepareRuling({ jobId: "7", network: NET, arbitrator: ARBITRATOR, cid, signerAddress: signer.address, ...deps }),

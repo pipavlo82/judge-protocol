@@ -231,4 +231,45 @@ contract JudgeEvaluatorBaseLayoutTest is Test {
         judge.clearCriteria(jobId);
         assertEq(judge.jobCriteria(jobId), bytes32(0));
     }
+
+    /// As in JudgeEvaluator.t.sol: a judge key that belongs to the job's provider or client decides nothing there.
+    function test_aVerdictSignedByAPartyToTheJobDoesNotCount() public {
+        uint256 honest = signerKey;
+        for (uint256 i = 0; i < 2; i++) {
+            (address party, uint256 key) = makeAddrAndKey(i == 0 ? "provider" : "client");
+            judge.setSigner(party, true);
+            uint256 jobId = _funded(address(judge));
+            _submit(jobId);
+            JudgeEvaluatorBaseLayout.Verdict memory v = _verdict(jobId, i == 0);
+            signerKey = key;
+            bytes memory own = _sign(v);
+            signerKey = honest;
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.relay(v, own);
+            judge.relay(v, _sign(v));
+            assertEq(judge.getVerdict(jobId).evidenceHash, EVIDENCE);
+        }
+    }
+
+    /// As in JudgeEvaluator.t.sol: a party neither binds criteria nor voids verdicts on its own job.
+    function test_aPartyCannotBindCriteriaOrVoidVerdictsOnItsOwnJob() public {
+        judge.setSigner(provider, true);
+        judge.setSigner(client, true);
+        uint256 funded = _funded(address(judge));
+        uint256 submitted = _funded(address(judge));
+        _submit(submitted);
+        address[2] memory parties = [provider, client];
+        for (uint256 i = 0; i < 2; i++) {
+            vm.startPrank(parties[i]);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.registerCriteria(funded, CRITERIA);
+            vm.expectRevert(bytes4(keccak256("PartyToTheJob()")));
+            judge.supersede(submitted);
+            vm.stopPrank();
+        }
+        vm.startPrank(signer);
+        judge.registerCriteria(funded, CRITERIA);
+        judge.supersede(submitted);
+        assertEq(judge.verdictFloor(submitted), block.timestamp);
+    }
 }

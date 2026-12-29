@@ -227,7 +227,11 @@ export async function runCli(argv, { makeClient, fetchImpl, now = () => Math.flo
   if (r.status !== "ruled") return r;
   r.ruling.kernel = net.kernel;
   r.ruling.manifestUrl = url ?? null;
-  if (signerKey) r.settle = { router, ...(await signBnbEvidence(privateKeyToAccount(signerKey), { chainId: net.chainId, policy, verdict: r.verdict })) };
+  if (signerKey) {
+    const account = privateKeyToAccount(signerKey);
+    if (same(account.address, job.client) || same(account.address, job.provider)) return { status: "abstained", reason: "the signing key belongs to a party to this job" };
+    r.settle = { router, ...(await signBnbEvidence(account, { chainId: net.chainId, policy, verdict: r.verdict })) };
+  }
   return r;
 }
 

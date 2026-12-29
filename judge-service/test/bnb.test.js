@@ -4,6 +4,9 @@
 // contracts/test/JudgeDeterministicPolicy.t.sol (test_aVerdictSignedByTheServiceIsAccepted).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { decodeAbiParameters, encodeFunctionData, hashTypedData, keccak256, parseAbi, recoverTypedDataAddress, stringToHex, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { canonicalJson, manifestHash, manifestCore, criteriaFromBnbDescription, deliverableUrlFromOptParams, ruleOnBnbJob,
@@ -169,6 +172,20 @@ test("the CLI reads the job, the bound policy and the submit tx's URL from chain
   const r = await runCli(["7", "--network", "bsc-testnet", "--router", ROUTER, "--policy", POLICY, "--manifest", "/dev/null"],
     { makeClient: () => client, signerKey: VECTOR_KEY, now: () => 1792000200 });
   assert.equal(r.status, "abstained", "an empty manifest file is not a manifest");
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "bnb-manifest-")), "m.json");
+  writeFileSync(file, bytesOf(m));
+  const sign = (over) => runCli(["7", "--network", "bsc-testnet", "--router", ROUTER, "--policy", POLICY, "--manifest", file],
+    { makeClient: () => ({ ...client, readContract: async ({ functionName }) => (functionName === "getJob" ? { ...job, ...over } : POLICY) }),
+      signerKey: VECTOR_KEY, now: () => 1792000200 });
+  const signed = await sign({});
+  assert.equal(signed.status, "ruled", signed.reason);
+  assert.match(signed.settle.signature, /^0x[0-9a-f]{130}$/);
+  for (const party of ["client", "provider"]) {
+    const own = await sign({ [party]: privateKeyToAccount(VECTOR_KEY).address.toLowerCase() });
+    assert.equal(own.status, "abstained", `the signing key is the job's ${party}`);
+    assert.match(own.reason, /party to this job/);
+    assert.equal(own.settle, undefined);
+  }
   const usage = await runCli(["7"], { makeClient: () => client });
   assert.match(usage.reason, /--router and --policy/);
 });

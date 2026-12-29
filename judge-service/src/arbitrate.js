@@ -82,6 +82,7 @@ export async function prepareRuling({ jobId, network, arbitrator, cid, signerAdd
   // 2. The bounty as it stands.
   const { meta } = await readBounty(client, net, id);
   if (!meta.inDispute || meta.resolved) refuse(`job ${id} is not in dispute (inDispute ${meta.inDispute}, resolved ${meta.resolved})`);
+  if (same(signerAddress, meta.assignedProvider) || same(signerAddress, meta.poster)) refuse(`${signerAddress} is a party to job ${id}`);
 
   // 3. The pinned record must be this ruling.
   let pinned;

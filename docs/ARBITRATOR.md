@@ -6,7 +6,8 @@ checks that the payout it asks for matches a signed ruling, then calls the adapt
 `resolveDispute(jobId, payProvider, ipfsRulingHash, reputationPenalty)`. ArcBounty keeps control of the role at
 all times.
 
-Status: built and tested against a copy of ArcBounty's real adapter; not deployed anywhere yet. Testnet first.
+Status: tested against a copy of ArcBounty's real adapter, and tried with ArcBounty on Arc testnet on 2026-09-30 (see below).
+That contract holds no role any more and is older than this source. Not on mainnet.
 
 ## What a ruling is bound to
 
@@ -18,7 +19,8 @@ A ruling is EIP-712 typed data:
 
 `resolve(ruling, signature)` applies it only when all of these hold:
 
-- the signer is an active Judge signer (see "Signers" below), and the signature is well formed and low-s
+- the signer is an active Judge signer (see "Signers" below) and neither the bounty's worker nor its poster, and the
+  signature is well formed and low-s
 - `adapter` is the one adapter this contract serves, on this chain
 - the bounty exists, is in dispute and is not resolved
 - `submissionHash` is keccak256 of the bounty's `submittedResultHash` and `descriptionHash` is keccak256 of its
@@ -76,8 +78,8 @@ signs a `Ruling` with `ARBITRATOR_SIGNER_KEY` (and, with `--relay`, sends `resol
 It signs only when all of this holds, read fresh from the chain: Judge rules on the bounty now (an abstention means no
 signature), the bounty is in dispute and unresolved, the pinned record at the CID is exactly this ruling (same
 `rulingHash`, bytes checked against the CID), JudgeArbitrator serves this adapter, holds its arbitrator role, is
-neither paused nor handing the role back, and trusts the signer, and the deployed contract's `rulingDigest` equals
-the digest computed locally. The penalty is always 0 and `issuedAt` is the chain head's timestamp. Keys are read from
+neither paused nor handing the role back, and trusts the signer, the signer is neither the bounty's worker nor its poster,
+and the deployed contract's `rulingDigest` equals the digest computed locally. The penalty is always 0 and `issuedAt` is the chain head's timestamp. Keys are read from
 the environment and never printed.
 
 ## Deployed on Arc testnet (2026-09-30)

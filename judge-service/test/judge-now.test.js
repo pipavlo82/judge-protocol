@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.EVIDENCE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "judge-evidence-"));
-const { mockChain, CRITERIA, TEXT, describe, CLIENT } = await import("./helpers/mock-chain.js");
+const { mockChain, CRITERIA, TEXT, describe, CLIENT, TEST_SIGNER } = await import("./helpers/mock-chain.js");
 const { judgeNow, sweepRecent, jobStatus } = await import("../src/judge-now.js");
 const { evaluateJob } = await import("../src/engine.js");
 
@@ -113,6 +113,23 @@ test("judgeNow reports an abstention (with its reason) instead of guessing", asy
   assert.equal(r.body.result, "abstained");
   assert.match(r.body.reason, /invalid criteria/);
   assert.equal(m.calls.writeContract.length, 0);
+});
+
+// The evaluators deployed so far pay on any verdict their signer signed, so the judge keeps its own key out of jobs it
+// has a part in. The contracts in this repository refuse such a verdict too (PartyToTheJob).
+test("the judge never rules on a job its own key is a party to, and asks nobody to pay for one", async () => {
+  const { rulingPrecheck } = await import("../src/judge-now.js");
+  for (const [id, party] of [[55, "client"], [56, "provider"]]) {
+    const m = mockChain({ jobs: [{ id, [party]: TEST_SIGNER.address.toLowerCase() }] });
+    const r = await judgeNow({ jobId: String(id) }, { clients: m.clients });
+    assert.equal(r.status, 422, JSON.stringify(r.body));
+    assert.equal(r.body.result, "abstained");
+    assert.match(r.body.reason, new RegExp(`this job's ${party}`));
+    assert.equal(m.calls.writeContract.length, 0);
+    assert.equal((await rulingPrecheck({ jobId: String(id) }, { clients: m.clients })).status, 422);
+    const direct = await evaluateJob(BigInt(id), deliverableOf(m, id), m.clients, txOf(m, id)); // the watcher's path
+    assert.equal(direct.outcome, "abstain");
+  }
 });
 
 test("two callers racing: the loser reports the winner's verdict, not an error", async () => {

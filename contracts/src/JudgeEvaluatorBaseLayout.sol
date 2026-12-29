@@ -28,7 +28,7 @@ import "./interfaces/IACP.sol";
 ///         Non-upgradeable by design (the spec warns hooks/evaluators should not
 ///         change behavior mid-job). A v2 deploys a new address; clients opt in.
 /// @dev    JudgeEvaluatorBaseLayout: JudgeEvaluator.sol copied line for line, except that every job is read through
-///         _jobState(), which decodes the 13-field Job of the ERC-8183 authors' repository erc-8183/base-contracts
+///         _readJob(), which decodes the 13-field Job of the ERC-8183 authors' repository erc-8183/base-contracts
 ///         (checked at commit 142e669: per-job token, ERC-8004 agent id, claim settlement, payout receiver) instead of
 ///         the published 9-field one, and adds that escrow's grace period to the settlement deadline. complete/reject
 ///         keep the same signatures and the statuses the same order. A verdict dated before the submission this escrow
@@ -128,6 +128,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     error SupersededVerdict();
     error PauseRequired();
     error SettlementClosed();
+    error PartyToTheJob();
     error VerdictBeforeSubmission();
 
     /*//////////////////////////////////////////////////////////////
@@ -186,9 +187,10 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
         if (!isSigner[msg.sender] && msg.sender != owner()) revert NotSigner();
         if (criteriaHash == bytes32(0)) revert ZeroCriteria();
         if (jobCriteria[jobId] != bytes32(0)) revert AlreadyRegistered();
-        (IACP.JobStatus status, address evaluator,,) = _jobState(jobId);
-        if (evaluator != address(this)) revert NotThisJudge();
-        if (uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();
+        BaseJob memory job = _readJob(jobId);
+        if (job.evaluator != address(this)) revert NotThisJudge();
+        _notAParty(job, msg.sender);
+        if (job.status >= uint8(IACP.JobStatus.Submitted)) revert NotOpen();
         jobCriteria[jobId] = criteriaHash;
         emit CriteriaRegistered(jobId, criteriaHash);
     }
@@ -237,15 +239,16 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
     }
 
     function _resolve(Verdict calldata v, address signer) internal {
-        (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 refundOpens) = _jobState(v.jobId);
+        BaseJob memory job = _readJob(v.jobId);
 
         // 3. Job must be awaiting evaluation and must name THIS contract as its
         //    evaluator (otherwise complete/reject would revert on the ACP side).
-        if (status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
-        if (evaluator != address(this)) revert JobNotSubmitted();
+        if (job.status != uint8(IACP.JobStatus.Submitted)) revert JobNotSubmitted();
+        if (job.evaluator != address(this)) revert JobNotSubmitted();
+        _notAParty(job, signer);
         // From here on the escrow refunds the client, and it may still accept a verdict too. A verdict settles strictly
         // before that, so a job is never decided by which of two transactions lands first.
-        if (block.timestamp >= _settleBy(v.jobId, refundOpens)) revert SettlementClosed();
+        if (block.timestamp >= _settleBy(v.jobId, uint256(job.expiredAt) + _gracePeriod())) revert SettlementClosed();
         // Unreachable against an escrow that moves the job out of Submitted in the same call (as
         // Circle's and the reference escrow do): the status check above fires first. Kept as a guard
         // for an escrow that does not.
@@ -256,7 +259,7 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
         // A signer re-judged and voided earlier verdicts for this job (supersede): only a later one counts.
         if (v.timestamp <= verdictFloor[v.jobId]) revert SupersededVerdict();
         // A verdict signed before the provider submitted cannot have judged this submission.
-        if (v.timestamp < submittedAt) revert VerdictBeforeSubmission();
+        if (v.timestamp < job.submittedAt) revert VerdictBeforeSubmission();
 
         // 4. Bind verdict to the registered criteria, if any was registered.
         bytes32 registered = jobCriteria[v.jobId];
@@ -325,19 +328,25 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
         if (cleared == bytes32(0)) revert NothingRegistered();
         // After submission the criteria a provider delivered against are bound: clearing them then is an emergency
         // step that needs the guardian's pause, so it happens in the open with no relay racing it (Olympix 5.2.5).
-        (IACP.JobStatus status,,,) = _jobState(jobId);
-        if (!paused && uint8(status) >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();
+        if (!paused && _readJob(jobId).status >= uint8(IACP.JobStatus.Submitted)) revert PauseRequired();
         delete jobCriteria[jobId];
         emit CriteriaCleared(jobId, cleared);
     }
 
     /// @notice A signer (or the owner) voids every verdict for `jobId` signed up to now, before signing a corrected
     ///         one, so a superseded verdict cannot be relayed later (Olympix 5.1.3). Only a verdict with a later
-    ///         timestamp can then settle the job. A rogue signer gains nothing here it does not already have.
+    ///         timestamp can then settle the job. A party to the job cannot, or it could void an
+    ///         honest verdict until the refund opens. A rogue signer gains nothing here it does not already have.
     function supersede(uint256 jobId) external {
         if (!isSigner[msg.sender] && msg.sender != owner()) revert NotSigner();
+        _notAParty(_readJob(jobId), msg.sender);
         verdictFloor[jobId] = uint64(block.timestamp);
         emit VerdictsSuperseded(jobId, uint64(block.timestamp));
+    }
+
+    /// @dev Nobody decides anything about their own job, not even with a key on the list.
+    function _notAParty(BaseJob memory job, address who) internal pure {
+        if (who == job.provider || who == job.client) revert PartyToTheJob();
     }
 
     /// @notice Disabled: without an owner no signer could ever be rotated or revoked again. Ownership moves
@@ -414,16 +423,11 @@ contract JudgeEvaluatorBaseLayout is ReentrancyGuard, Ownable2Step, EIP712 {
 
     error UnreadableJob();
 
-    function _jobState(uint256 jobId)
-        internal
-        view
-        returns (IACP.JobStatus status, address evaluator, uint256 submittedAt, uint256 refundOpens)
-    {
+    function _readJob(uint256 jobId) internal view returns (BaseJob memory job) {
         (bool ok, bytes memory ret) = address(acp).staticcall(abi.encodeWithSignature("getJob(uint256)", jobId));
         if (!ok) revert UnreadableJob();
-        BaseJob memory j = abi.decode(ret, (BaseJob));
-        if (j.status > uint8(IACP.JobStatus.Expired)) revert UnreadableJob();
-        return (IACP.JobStatus(j.status), j.evaluator, j.submittedAt, uint256(j.expiredAt) + _gracePeriod());
+        job = abi.decode(ret, (BaseJob));
+        if (job.status > uint8(IACP.JobStatus.Expired)) revert UnreadableJob();
     }
 
     /// @dev This escrow refunds submitted work only after an extra period kept for the evaluator, which it publishes as
