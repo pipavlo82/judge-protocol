@@ -54,6 +54,7 @@ const STATS = { // JudgeEvaluator view calls used by the stats cards
  * @param {number} [m.http429First]    answer the first N calls with HTTP 429 and a non-JSON body (Cloudflare style)
  * @param {number} [m.http502First]    answer the first N calls with HTTP 502 and the relay's JSON failure body
  * @param {number} [m.internalErrorFirst] answer the first N calls with JSON-RPC -32603 "internal error" (seen live under load)
+ * @param {number} [m.headTime]        timestamp of the newest block (default: the recorded one)
  * @param {object} [m.extraJobs]       synthetic jobs (see synth.mjs), merged over the recorded ones
  */
 export function fakeChain(m = {}) {
@@ -68,7 +69,8 @@ export function fakeChain(m = {}) {
       case 'eth_getBlockByNumber': {
         const n = Number(BigInt(params[0]));
         if (n < 0 || n > FIXTURE.latest) return { result: null };
-        return { result: { number: hex(n), timestamp: hex(timestampAt(n)) } };
+        const time = m.headTime && n === FIXTURE.latest ? m.headTime : timestampAt(n);
+        return { result: { number: hex(n), timestamp: hex(time) } };
       }
       case 'eth_call': {
         const { to, data } = params[0];
