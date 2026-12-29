@@ -48,7 +48,7 @@ function adapter(requests) {
   const stdin = fs.openSync(file, "r");
   try {
     const out = spawnSync("python3", [path.join(PROFILE, "adapter.py"), "--evaluate"], {
-      stdio: [stdin, "pipe", "pipe"], encoding: "utf8", maxBuffer: 64 << 20, timeout: 60_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+      stdio: [stdin, "pipe", "pipe"], encoding: "utf8", maxBuffer: 64 << 20, timeout: 60_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONIOENCODING: "utf-8" } }); // Windows reads stdin in another encoding
     if (out.status !== 0) throw new Error(out.error?.message ?? out.stderr);
     return JSON.parse(out.stdout);
   } finally {
