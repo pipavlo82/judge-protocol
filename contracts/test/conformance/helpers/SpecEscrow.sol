@@ -103,12 +103,19 @@ contract SpecEscrow is ReentrancyGuard {
         Job storage j = jobs[jobId];
         if (j.status != JobStatus.Funded) revert WrongStatus();
         if (msg.sender != j.provider) revert Unauthorized();
+        _checkSubmission(j);
         j.status = JobStatus.Submitted;
         emit JobSubmitted(jobId, msg.sender, deliverable);
     }
 
-    /// @dev The draft sets no deadline for a verdict; SpecEscrowSettleBy adds the proposed one here.
+    /// @dev The draft sets no deadline for a verdict or for a submission; the escrows below add the proposed ones here.
     function _checkDeadline(Job storage j) internal view virtual {}
+    function _checkSubmission(Job storage j) internal view virtual {}
+
+    /// @dev When submitted work can be refunded: from expiredAt in the draft.
+    function _submittedRefundOpens(Job storage j) internal view virtual returns (uint256) {
+        return j.expiredAt;
+    }
 
     function complete(uint256 jobId, bytes32 reason, bytes calldata) external nonReentrant {
         Job storage j = jobs[jobId];
@@ -146,7 +153,7 @@ contract SpecEscrow is ReentrancyGuard {
     function claimRefund(uint256 jobId) external nonReentrant {
         Job storage j = jobs[jobId];
         if (j.status != JobStatus.Funded && j.status != JobStatus.Submitted) revert WrongStatus();
-        if (block.timestamp < j.expiredAt) revert NotExpired();
+        if (block.timestamp < (j.status == JobStatus.Submitted ? _submittedRefundOpens(j) : j.expiredAt)) revert NotExpired();
         j.status = JobStatus.Expired;
         paymentToken.safeTransfer(j.client, j.budget);
         emit Refunded(jobId, j.client, j.budget);
@@ -159,14 +166,51 @@ contract SpecEscrow is ReentrancyGuard {
 }
 
 /// @notice The same escrow with one rule the draft does not have, as proposed on Ethereum Magicians (t/27902, post 516):
-///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. It still passes
-///         every test of the draft's own rules, so the rule can be added without breaking any of them.
+///         a verdict on submitted work settles strictly before expiredAt, the second the refund opens. Work is accepted
+///         strictly before expiredAt too, which is our addition. It still passes every test of the draft's own rules, so
+///         both can be added without breaking any of them.
 contract SpecEscrowSettleBy is SpecEscrow {
     error SettlementClosed();
+    error SubmissionClosed();
 
     constructor(IERC20 token_, address treasury_, uint256 platformFeeBP_) SpecEscrow(token_, treasury_, platformFeeBP_) {}
 
     function _checkDeadline(Job storage j) internal view override {
         if (block.timestamp >= j.expiredAt) revert SettlementClosed();
+    }
+
+    function _checkSubmission(Job storage j) internal view override {
+        if (block.timestamp >= j.expiredAt) revert SubmissionClosed();
+    }
+}
+
+/// @notice The text of ethereum/ERCs#2439 (at 01307a18) with the later settleBy it allows, here one hour after expiredAt:
+///         verdicts strictly before settleBy, the refund of submitted work from settleBy on, the refund of a Funded job
+///         from expiredAt on. That text gives submit no time limit; limitSubmit adds ours. For SubmitAfterExpiry.t.sol.
+contract SpecEscrowLaterSettleBy is SpecEscrow {
+    error SettlementClosed();
+    error SubmissionClosed();
+
+    uint256 public constant SETTLEMENT_WINDOW = 1 hours;
+    bool public immutable limitSubmit;
+
+    constructor(IERC20 token_, bool limitSubmit_) SpecEscrow(token_, address(0), 0) {
+        limitSubmit = limitSubmit_;
+    }
+
+    function settleBy(uint256 jobId) external view returns (uint256) {
+        return _submittedRefundOpens(jobs[jobId]);
+    }
+
+    function _submittedRefundOpens(Job storage j) internal view override returns (uint256) {
+        return j.expiredAt + SETTLEMENT_WINDOW;
+    }
+
+    function _checkDeadline(Job storage j) internal view override {
+        if (block.timestamp >= _submittedRefundOpens(j)) revert SettlementClosed();
+    }
+
+    function _checkSubmission(Job storage j) internal view override {
+        if (limitSubmit && block.timestamp >= j.expiredAt) revert SubmissionClosed();
     }
 }

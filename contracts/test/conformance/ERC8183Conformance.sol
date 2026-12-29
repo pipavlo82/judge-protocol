@@ -514,6 +514,20 @@ abstract contract ERC8183Conformance is Test {
         assertTrue(_status(jobId) == verdictFirst, "the order of two transactions decided who was paid");
     }
 
+    /// Ours, not in that post: submit has to stop when the refund of a Funded job opens. If it does not, work handed in
+    /// at expiredAt can never be paid; and where settleBy is later than expiredAt, submit and claimRefund race each
+    /// other the way complete and claimRefund did (SubmitAfterExpiry.t.sol).
+    function test_proposed_submit_revertsFromExpiredAt() public proposed {
+        uint256 jobId = _funded();
+        uint256 expiredAt = _job(jobId).expiredAt;
+        uint256 start = vm.snapshotState();
+        vm.warp(expiredAt - 1);
+        _must(provider, _submitData(jobId, DELIVERABLE), "submit one second before expiredAt");
+        vm.revertToState(start);
+        vm.warp(expiredAt);
+        assertTrue(_fails(provider, _submitData(jobId, DELIVERABLE)), "work was accepted although the refund was open");
+    }
+
     // ───────────── log reading ─────────────
 
     /// True if any log the escrow emitted since recordLogs carries `word` as a topic or as a 32-byte data word.
