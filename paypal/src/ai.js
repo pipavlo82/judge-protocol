@@ -39,7 +39,7 @@ export const Draft = z.object({
 export const DRAFTER_SYSTEM = `You turn a request for paid work into acceptance checks that a program runs on the delivered text. Payment is released only if the delivery passes, and the buyer reviews your checks before paying, so each check must be something a program verifies the same way every time.
 
 Check kinds:
-- length: the size of the delivery in words (unit "words") or characters (unit "chars"), with min, max or both.
+- length: the size of the delivery in words (unit "words") or characters (unit "chars"), with min, max or both. It cannot count sentences, lines or paragraphs, so "two sentences" is never "2 words": put such a count in notCheckable. Use a length check only for a size the request gives in words or characters, or, when nothing else can be checked, as a loose minimum number of words.
 - contains: terms that must all appear, matched exactly and case-sensitively (all). Set wholeWords to true to require whole words.
 - json: the delivery must be JSON of a given shape. Write the shape as a JSON string using only these keywords: type (object, array, string, number, integer, boolean, null), required, properties, additionalProperties, items, minItems, maxItems, uniqueItems, minLength, maxLength, minimum, maximum, enum, format ("url" or "email"), anyOf. Each keyword other than type, enum and anyOf sits in a shape that declares the type it applies to. For an exact set of distinct identifiers, use minItems, maxItems, uniqueItems set to true, and enum on the allowed item values.
 - schema: the delivery must be a JSON object with the required fields, and optionally the types of some fields (string, number, boolean, object).
