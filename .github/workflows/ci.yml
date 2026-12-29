@@ -50,6 +50,9 @@ jobs:
           forge script test/conformance/helpers/DeployLocalTargets.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --unlocked \
             --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 | tee deployed.txt
           grep -o 'spec=0x[0-9a-fA-F]*' deployed.txt | head -1 | sed 's/^spec=/escrow=/' >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4 # the oldest version conformance/README.md promises
+        with:
+          node-version: "18"
       - name: The action, on that escrow
         id: action
         uses: ./conformance

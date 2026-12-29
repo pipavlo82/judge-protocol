@@ -8,7 +8,7 @@ Every test runs on a local fork of the chain. Nothing is sent to any chain, and 
 
 ## One command
 
-You need [Node](https://nodejs.org) 18 or later and [Foundry](https://getfoundry.sh).
+You need [Node](https://nodejs.org) 18 or later and [Foundry](https://getfoundry.sh) 1.5 or later.
 
 ```bash
 git clone --depth 1 https://github.com/vijaygopalbalasa/judge-protocol

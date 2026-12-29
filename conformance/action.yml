@@ -47,11 +47,11 @@ runs:
   steps:
     - id: forge
       shell: bash
-      run: if command -v forge > /dev/null; then echo "there=true"; else echo "there=false"; fi >> "$GITHUB_OUTPUT"
+      run: if forge --version 2> /dev/null | grep -qi "^forge"; then echo "there=true"; else echo "there=false"; fi >> "$GITHUB_OUTPUT"
     - if: steps.forge.outputs.there == 'false'
       uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
       with:
-        version: stable
+        version: v1.11.0
         cache: false
     - id: check
       shell: bash
