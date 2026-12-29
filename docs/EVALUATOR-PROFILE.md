@@ -7,7 +7,7 @@ any chain.
 
 ## The checks and three evaluators
 
-Measured on 2026-12-29.
+Measured on 2026-12-30.
 
 | Check | JudgeEvaluator, this repository | JudgeEvaluator as deployed on Arc mainnet (2026-09-28) | ProofEvaluator8183 v3.2, Base Sepolia |
 | --- | --- | --- | --- |
@@ -65,6 +65,11 @@ pass both: with a late no, the balances alone look right.
 mistake at a time in it, ten in total. Each has to be caught by exactly the checks listed for it, and by no other. Every
 check fails for at least one of them. This runs on every `forge test`.
 
+A check must not fail a job that was paid in full either. So the ten also have to pass on JudgeEvaluator where the platform takes
+2% as well, and on two evaluators that hand their fee on in the same call, one to its owner and one to the provider. The first
+version failed the first two of these. [Pavlo Tvardovskyi found it](https://github.com/vijaygopalbalasa/judge-protocol/pull/39#issuecomment-8187221953)
+and showed it with numbers.
+
 ## Run it
 
 ```bash
@@ -77,7 +82,7 @@ ERC8183_CONFORMANCE=1 ARC_MAINNET_RPC=https://rpc.mainnet.arc.io BASE_SEPOLIA_RP
 ## In your own project
 
 ```bash
-forge install vijaygopalbalasa/judge-protocol@conformance-v1.1
+forge install vijaygopalbalasa/judge-protocol@conformance-v1.2
 ```
 
 Two lines in `foundry.toml` tell its files, and no others, where their OpenZeppelin is:
@@ -131,6 +136,7 @@ Write a contract that inherits `ERC8183EvaluatorProfile`, in your project or in
 | `_moveTheBar` | the best attempt, by whoever could, to change what the job is judged against |
 | `_collectFee` | how its fee leaves it, if it does not pass the fee on by itself |
 | `_settleBy` | when the refund opens, if that is later than `expiredAt` |
+| `_providerShare` | the least a completed job leaves the provider, if your escrow takes other fees than the platform's and the evaluator's, which the reference escrow publishes |
 
 These must not revert when the evaluator refuses: the checks look at the job and the balances, not at reverts. `JudgeProfile`
 and `EvaluatorProfileProofEvaluator8183` in `EvaluatorProfile.t.sol` are examples to copy.

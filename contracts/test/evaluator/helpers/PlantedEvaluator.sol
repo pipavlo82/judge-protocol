@@ -6,7 +6,8 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "../../conformance/reference/AgenticCommerce.sol";
 
 /// @notice Test code, never to be deployed: a small evaluator that settles on a signed yes or no, with one mistake at a
-///         time planted in it. With Bug.None it passes every check of ERC8183EvaluatorProfile.
+///         time planted in it. With Bug.None it passes every check of ERC8183EvaluatorProfile, and so it does when it passes
+///         its fee on at once, to its owner or to the provider. Neither is a mistake.
 contract PlantedEvaluator {
     enum Bug {
         None,
@@ -19,7 +20,9 @@ contract PlantedEvaluator {
         AForgeryRejectsTheJob,
         AnEarlyYesCounts,
         TheBarCanMove,
-        TheFeeStays
+        TheFeeStays,
+        NoneAndTheFeeGoesOnAtOnce,
+        NoneAndTheProviderGetsTheFee
     }
 
     AgenticCommerce public immutable escrow;
@@ -64,9 +67,11 @@ contract PlantedEvaluator {
         if (bug == Bug.ANoIsIgnored && !yes) return;
         if (yes && bug != Bug.AYesRefunds) escrow.complete(jobId, bytes32(0), "");
         else escrow.reject(jobId, bytes32(0), "");
+        if (bug == Bug.NoneAndTheFeeGoesOnAtOnce) passOn(escrow.paymentToken(), signer);
+        if (bug == Bug.NoneAndTheProviderGetsTheFee) passOn(escrow.paymentToken(), job.provider);
     }
 
-    function passOn(IERC20 token, address to) external {
+    function passOn(IERC20 token, address to) public {
         require(bug != Bug.TheFeeStays, "no way out");
         token.transfer(to, token.balanceOf(address(this)));
     }

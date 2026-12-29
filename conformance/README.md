@@ -59,7 +59,7 @@ jobs:
   conformance:
     runs-on: ubuntu-latest
     steps:
-      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1.1
+      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1.2
         with:
           escrow: "0x0747EEf0706327138c69792bF28Cd525089e4583" # in quotes, or YAML reads it as a number
           rpc-url: https://rpc.testnet.arc.io # if yours has a key in it: ${{ secrets.RPC_URL }}
@@ -88,7 +88,7 @@ Three files are enough. They need only forge-std.
 mkdir -p test/erc8183
 for f in ERC8183Conformance ERC8183Hooks AnyEscrow; do
   curl -fsSL -o test/erc8183/$f.sol \
-    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1.1/contracts/test/conformance/$f.sol
+    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1.2/contracts/test/conformance/$f.sol
 done
 ```
 
@@ -120,7 +120,7 @@ leave rules out on purpose, name them in `foundry.toml`, where a reviewer sees t
 no_match_test = "test_setBudget_theClientMaySetIt|test_fund_revertsWhenTheBudgetIsNotTheExpectedOne"
 ```
 
-With `forge install vijaygopalbalasa/judge-protocol@conformance-v1.1` the import is
+With `forge install vijaygopalbalasa/judge-protocol@conformance-v1.2` the import is
 `judge-protocol/test/conformance/AnyEscrow.sol`. That brings the whole repository and its submodules, about 50 MB. You need it
 for the [evaluator checks](../docs/EVALUATOR-PROFILE.md#in-your-own-project), which test the contract that a job names as its
 evaluator.

@@ -274,7 +274,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         812 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         825 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -309,7 +309,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **812/812 contract tests** (`cd contracts && forge test`): 122 for the two evaluators (Arc's, and
+- ✅ **825/825 contract tests** (`cd contracts && forge test`): 122 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 62 for the arbitrator,
   64 for the ERC-8004 hook, 70 for the BNB Chain policy and router, and 452 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
@@ -317,8 +317,9 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   implementation pays the evaluator fee only on completion. 242 of the 452 are the same rules run on seven escrows of which
   the suite is told only the address, 70 check the hook tests and show what the two ways of calling a hook do to a job, and 6
   check the test of the view that names a later deadline. 17 tests hold the evaluators to the settlement deadline:
-  from the moment a refund opens, no verdict settles, also where the escrow names a later time than `expiredAt`. 31 are the evaluator profile: ten checks on JudgeEvaluator, the
-  same ten on a small correct evaluator, and 11 that plant a mistake in it, or none, and name the checks that must fail.
+  from the moment a refund opens, no verdict settles, also where the escrow names a later time than `expiredAt`. 44 are the evaluator profile: ten checks on JudgeEvaluator, the
+  same ten where the platform takes a fee as well, the same ten on a small correct evaluator, 13 that plant a mistake in it, or
+  none, and name the checks that must fail, and one that a payment one unit short is noticed.
   The last 11 are [Predge's checks](docs/EVALUATOR-PROFILE.md#predges-checks-on-the-same-evaluator) of what a verdict is
   bound to, run unchanged on JudgeEvaluator.
   Evaluator: full lifecycle, both settlement paths, and attack paths: bad signer, double-resolution, pause, criteria mismatch, stale verdict, threshold enforcement,
@@ -388,7 +389,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 812/812, plus 43 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 825/825, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 374/374
