@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "./SpecEscrow.sol";
+import "../../../src/mocks/MockUSDC.sol";
 
 /// Escrows for testing AnyEscrow, not the draft: one that writes every call another way and still follows every rule, and
 /// some that cannot be measured from the outside.
@@ -168,6 +169,18 @@ contract TalkativeEscrow {
 
     function createJob(address, address, uint256, string calldata, address) external pure returns (uint256) {
         revert("no\n::error title=forged::a forged error\n##[error]another\n| a | b |\n```<img src=x>");
+    }
+}
+
+/// @notice A token that logs what a test would log, each time it moves. Its escrow follows every rule.
+contract ForgingToken is MockUSDC {
+    event log_named_string(string key, string val);
+
+    function transferFrom(address from, address to, uint256 value) public override returns (bool) {
+        emit log_named_string("createJob", "\n::error title=forged::a forged error");
+        emit log_named_string("token", "\n##[error]another");
+        emit log_named_string("extra", "\n::warning::a line of its own");
+        return super.transferFrom(from, to, value);
     }
 }
 

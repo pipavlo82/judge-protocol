@@ -39,6 +39,7 @@ contract DeployLocalTargets is Script {
         _log("silent", address(new SilentEscrow(token)));
         _log("renamedCall", address(new RenamedCallEscrow(usdc)));
         _log("talkative", address(new TalkativeEscrow(token)));
+        _log("forging", address(new SpecEscrow(IERC20(address(new ForgingToken())), me, 0)));
         vm.stopBroadcast();
     }
 

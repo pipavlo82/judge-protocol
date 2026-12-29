@@ -202,6 +202,14 @@ test("text from a contract is printed as text: one line, no workflow commands, n
   assert.match(readFileSync(summary, "utf8"), /\n`[^`\n]*forged error[^`\n]*`\n$/, "in the summary it is a code span");
 });
 
+test("logs that the escrow or its token emits are not taken for what this tool learned", () => {
+  const r = check(["--rpc", RPC, "--escrow", at.forging]);
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out + r.err, /forged|another|a line of its own|::|##\[/);
+  assert.match(r.out, /^Called as: createJob\(address,address,uint256,string,address\), setProvider/m);
+  assert.deepEqual(Object.keys(measure("forging").forms), ["createJob", "setProvider", "setBudget", "fund", "submit", "complete", "reject", "claimRefund", "read"]);
+});
+
 // The worst thing this tool could do is blame an escrow for an RPC that gave out halfway.
 test("an RPC that gives out during the run, whenever that is: not measured, never a broken rule", async () => {
   let asked = 0, until = Infinity, cut = 0;

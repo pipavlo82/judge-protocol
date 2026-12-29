@@ -135,17 +135,30 @@ function runForge(s, chainId, block) {
   return suite[1].test_results;
 }
 
+// What test_forms logs, in the shape it has to have.
+const CALL = /^[A-Za-z]+\([a-z0-9,]*\)$/;
+const LEARNED = {
+  createJob: CALL, setProvider: /^$|^[A-Za-z]+\([a-z0-9,]*\)$/, setBudget: CALL, fund: CALL, submit: CALL, complete: CALL, reject: CALL,
+  claimRefund: CALL, read: CALL, token: /^0x[0-9a-fA-F]{40}$/, refundDelay: /^(never|\d+)$/,
+};
+
+/** The escrow and its token can log such lines too, while the job is played. Those come first, so the last one of each name is
+ *  the test's own, and nothing but these names in this shape is used. */
+function readLearned(logs) {
+  const said = new Map(logs.map((l) => [l.slice(0, l.indexOf(": ")), l.slice(l.indexOf(": ") + 2)]));
+  return Object.fromEntries(Object.entries(LEARNED).map(([name, shape]) => {
+    if (!shape.test(said.get(name) ?? "?")) throw new NotMeasured(`forge did not say how the escrow is called (${name} is missing); is this a version of Foundry before 1.5?`);
+    return [name, said.get(name)];
+  }));
+}
+
 function read(results, s) {
   // One such failure is enough: nothing else from that run can be trusted either.
   const gaveOut = Object.values(results).map((x) => String(x.reason ?? "")).find((why) => RPC_FAILED.test(why));
   if (gaveOut) throw new NotMeasured(`the RPC failed during the run, so try again or use another one: ${gaveOut}`);
   const setUp = results["setUp()"];
   if (setUp) throw new NotMeasured(String(setUp.reason ?? "setUp failed").replace(/^not measured: /, ""));
-  const learned = Object.fromEntries((results["test_forms()"]?.decoded_logs ?? []).map((l) => [l.slice(0, l.indexOf(": ")), l.slice(l.indexOf(": ") + 2)]));
-  for (const name of ["createJob", "setProvider", "read", "token", "refundDelay"]) {
-    if (learned[name] === undefined) throw new NotMeasured(`forge did not say how the escrow is called (${name} is missing); is this a version of Foundry before 1.5?`);
-  }
-  const { token, refundDelay, ...forms } = learned;
+  const { token, refundDelay, ...forms } = readLearned(results["test_forms()"]?.decoded_logs ?? []);
   const rule = (level) => ([test, text]) => {
     const said = verdict(results[`${test}()`]);
     const r = { test, rule: text, level, result: said.startsWith("FAIL") ? "fail" : said };
