@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Runs the ERC-8183 conformance suite (test/conformance) against every target and prints the matrix as Markdown.
+// A second table reports the rules proposed for the draft (PROPOSED); they never count towards the first.
 // Forks use public RPC endpoints unless ARC_TESTNET_RPC, ARC_MAINNET_RPC or BASE_RPC are set. Read-only: nothing is
 // sent to any chain; every job is created on a local fork.
 //   node script/conformance-matrix.mjs > ../docs/conformance-matrix.md
@@ -58,8 +59,21 @@ export const RULES = [
   ["test_should_claimRefund_anyoneMayTriggerIt", "anyone may trigger a refund after expiry", "RECOMMENDED"],
 ];
 
+// Not in the draft: one deadline for submitted work, proposed on Ethereum Magicians (t/27902, post 516).
+export const PROPOSED = [
+  ["test_proposed_complete_worksUntilSettleBy", "complete works one second before settleBy"],
+  ["test_proposed_complete_revertsFromSettleBy", "complete reverts at settleBy"],
+  ["test_proposed_reject_revertsFromSettleBy", "reject of submitted work reverts at settleBy"],
+  ["test_proposed_claimRefund_revertsBeforeSettleBy", "claimRefund of submitted work reverts one second before settleBy"],
+  ["test_proposed_claimRefund_opensAtSettleBy", "claimRefund of submitted work succeeds at settleBy"],
+  ["test_proposed_oneBlock_theOrderDoesNotDecideWhoIsPaid", "complete and claimRefund in one block at settleBy: either order ends the same way"],
+];
+
+// Where each target keeps the evaluator's deadline (_settleBy in its test contract).
+const SETTLE_BY = ["expiredAt", "expiredAt", "expiredAt", "submission + review window", "expiredAt + 15 minutes", "expiredAt", "expiredAt", "expiredAt + 1 hour"];
+
 function runForge() {
-  const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1" };
+  const env = { ...process.env, ...RPC, ERC8183_CONFORMANCE: "1", ERC8183_PROPOSED: "1" };
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   let out;
   try {
@@ -91,12 +105,13 @@ export function matrix(results) {
     const shall = RULES.filter(([, , l]) => l === "SHALL").map(([t]) => cell(s, t));
     return `${shall.filter((c) => c === "pass").length}/${shall.filter((c) => c !== "n/a").length}`;
   });
-  return { rows, totals };
+  const proposedRows = PROPOSED.map(([test, rule]) => [rule, ...TARGETS.map(([s]) => cell(s, test))]);
+  return { rows, proposedRows, totals };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const results = runForge();
-  const { rows, totals } = matrix(results);
+  const { rows, proposedRows, totals } = matrix(results);
   const blocks = {};
   for (const [name, url] of Object.entries(RPC)) {
     try { blocks[name] = await blockOf(url); } catch { blocks[name] = "unknown"; }
@@ -108,4 +123,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(line(head.map(() => "---")));
   for (const r of rows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));
   console.log(line(["SHALL rules passed", "", ...totals]));
+
+  console.log("\n## Proposed, not in the draft: one deadline for submitted work\n");
+  console.log("From [Ethereum Magicians t/27902, post 516](https://ethereum-magicians.org/t/erc-8183-agentic-commerce/27902/516). A failure here is not a departure from the draft, which has no such rule.\n");
+  const proposedHead = ["Rule", ...TARGETS.map(([, label]) => label)];
+  console.log(line(proposedHead));
+  console.log(line(proposedHead.map(() => "---")));
+  console.log(line(["settleBy is", ...SETTLE_BY]));
+  for (const r of proposedRows) console.log(line(r.map((c) => c.replaceAll("|", "/"))));
 }

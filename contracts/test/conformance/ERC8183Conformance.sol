@@ -13,7 +13,8 @@ interface IERC20Balance {
 ///         more than the spec. A failing test is a finding about the implementation, not a broken build, so every
 ///         target skips unless ERC8183_CONFORMANCE=1 (and, on a fork, its RPC) is set:
 ///           ERC8183_CONFORMANCE=1 forge test --match-path 'test/conformance/*' -vv
-///         Tests named test_should_ check SHOULD or RECOMMENDED rules; the rest check SHALL or MUST rules.
+///         Tests named test_should_ check SHOULD or RECOMMENDED rules; tests named test_proposed_ check a rule the draft
+///         does not have (see the last section) and also need ERC8183_PROPOSED=1; the rest check SHALL or MUST rules.
 abstract contract ERC8183Conformance is Test {
     enum Status { Open, Funded, Submitted, Completed, Rejected, Expired }
 
@@ -68,6 +69,16 @@ abstract contract ERC8183Conformance is Test {
 
     modifier conformance() {
         vm.skip(!ready);
+        _;
+    }
+
+    /// The proposed rules are asked for separately, so they never mix with a count of the draft's own rules.
+    function _proposedEnabled() internal view virtual returns (bool) {
+        return vm.envOr("ERC8183_PROPOSED", false);
+    }
+
+    modifier proposed() {
+        vm.skip(!ready || !_proposedEnabled());
         _;
     }
 
@@ -443,6 +454,64 @@ abstract contract ERC8183Conformance is Test {
         assertEq(uint8(_status(rejected)), uint8(Status.Rejected));
         assertEq(uint8(_status(expired)), uint8(Status.Expired));
         assertEq(_bal(_escrow()), escrowAfter, "money left the escrow after the jobs were settled");
+    }
+
+    // ───────────── proposed, not in the draft: one deadline for submitted work ─────────────
+
+    // The draft opens the refund at expiredAt and gives complete and reject no time limit, so from that second on both
+    // can succeed, and whichever transaction lands first decides who is paid. Proposed for a Submitted job on Ethereum
+    // Magicians (t/27902, post 516, babyblueviper1): "complete and reject SHALL revert when block.timestamp >= settleBy.
+    // claimRefund SHALL revert before settleBy. settleBy is expiredAt, or a later time fixed at creation and readable
+    // from the job." The moments tested are the ones that post asks for.
+
+    /// When the evaluator's time ends. Override it where the implementation publishes another time than expiredAt.
+    function _settleBy(uint256 jobId) internal view virtual returns (uint256) {
+        return _job(jobId).expiredAt;
+    }
+
+    function test_proposed_complete_worksUntilSettleBy() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId) - 1);
+        _must(evaluator, _completeData(jobId, REASON), "complete one second before settleBy");
+    }
+
+    function test_proposed_complete_revertsFromSettleBy() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId));
+        assertTrue(_fails(evaluator, _completeData(jobId, REASON)), "the evaluator could still pay the provider");
+    }
+
+    function test_proposed_reject_revertsFromSettleBy() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId));
+        assertTrue(_fails(evaluator, _rejectData(jobId, REASON)), "the evaluator could still reject the work");
+    }
+
+    function test_proposed_claimRefund_revertsBeforeSettleBy() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId) - 1);
+        assertTrue(_fails(client, _claimRefundData(jobId)), "refunded while the evaluator could still decide");
+    }
+
+    /// No gap either: the second the evaluator's time ends, the client's money can move.
+    function test_proposed_claimRefund_opensAtSettleBy() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId));
+        _must(client, _claimRefundData(jobId), "claimRefund of submitted work at settleBy");
+    }
+
+    /// complete and claimRefund in one block at settleBy, in both orders, from the same state.
+    function test_proposed_oneBlock_theOrderDoesNotDecideWhoIsPaid() public proposed {
+        uint256 jobId = _submitted();
+        vm.warp(_settleBy(jobId));
+        uint256 start = vm.snapshotState();
+        _call(evaluator, _completeData(jobId, REASON));
+        _call(client, _claimRefundData(jobId));
+        Status verdictFirst = _status(jobId);
+        vm.revertToState(start);
+        _call(client, _claimRefundData(jobId));
+        _call(evaluator, _completeData(jobId, REASON));
+        assertTrue(_status(jobId) == verdictFirst, "the order of two transactions decided who was paid");
     }
 
     // ───────────── log reading ─────────────
