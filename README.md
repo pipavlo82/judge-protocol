@@ -71,9 +71,9 @@ same edits as above.)*
 | Verdict signer | `0xA41f87020b3ED50Ac497244C2824f977428917Ff` |
 
 Circle has no ERC-8183 escrow on Arc mainnet, so the judge serves the one ArcBounty deployed there,
-which any client can use. It is a pinned copy of the reference implementation's first version, byte for
-byte the code Circle runs on Arc testnet (ArcBounty's source notes it is not the current reference), so
-the judge contract needed no change for it. Deployed on
+which any client can use. It is a pinned copy of the reference implementation's first version, statement
+for statement the code Circle runs on Arc testnet, built with other compiler settings (ArcBounty's source
+notes it is not the current reference), so the judge contract needed no change for it. Deployed on
 2026-09-28 (block 23,234,577, tx `0x10def086...ec10a`) from commit `f6148e2`, after 42 unit tests,
 8 fork tests against that live escrow, a full rehearsal on a fork of the chain, and a pre-deployment
 security review whose findings were all fixed first (see ARCHITECTURE.md).
@@ -103,8 +103,9 @@ their repo (Sofiia7/ARC#32). Fork tests for their five dispute paths, run agains
 `contracts/test/ArcBountyDisputeFork.t.sol`.
 
 A hosted mainnet judge runs at
-https://judge-protocol-api-mainnet.vercel.app (`POST /api/judge` on mainnet; paid x402 rulings stay on testnet)
-and rules once its relayer has gas: `GET /api/health` shows whether it does.
+https://judge-protocol-api-mainnet.vercel.app (`POST /api/judge` on mainnet; paid x402 rulings stay on testnet).
+Anyone can ask it for a ruling there or with the button on the verifier's mainnet page. It rules while its relayer
+has gas: `GET /api/health` shows whether it does.
 
 ## Live on Arc testnet (chain 5042002) · v1.1
 
@@ -331,7 +332,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   retrying forever), and paid rulings over x402 (payments signed by
   Circle's own client; a payment settles only once a verdict is ready and the contract would
   accept it).
-- ✅ **158/158 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
+- ✅ **161/161 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
   `judge-service` first): the page's CSP, the read-only relay, the public numbers, parity with the
   service's own checkers, the CLI, and the in-browser verifier run against a fake chain built from
   recorded Arc testnet data, including tampered inputs that must never verify. The checklist builder:

@@ -32,7 +32,7 @@ export const NETWORKS = {
     hook: null,
     acp: '0x64cA39Fc57315D0D488acCaC07c37C6E841CD058', acpLabel: 'ERC-8183 escrow (ArcBounty)',
     explorer: 'https://explorer.arc.io',
-    judgeApi: null, // the hosted judge rules on testnet only
+    judgeApi: 'https://judge-protocol-api-mainnet.vercel.app',
     knownJobs: [17, 16],
   },
 };

@@ -13,6 +13,7 @@ test("the Arc mainnet landing page names the mainnet judge and escrow, and keeps
   assert.match(page, /CHAIN 5042\b/);
   assert.ok(page.includes(net.judge), "the judge address");
   assert.ok(page.includes(net.acp), "the escrow address");
+  assert.ok(page.includes(`${net.judgeApi}/api/judge`), "the verifier page asks the judge this page describes");
   assert.ok(!page.includes(NETWORKS["arc-testnet"].judge), "never the testnet judge");
   assert.match(page, /\/api\/x402\/judge<\/code><\/td><td>[^<]*Arc testnet only/, "the paid route is documented as testnet-only");
   assert.match(page, /\?network=arc-mainnet/, "points to the in-browser check for mainnet rulings");

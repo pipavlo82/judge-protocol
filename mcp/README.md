@@ -48,8 +48,8 @@ claude mcp add judge-protocol -- node /absolute/path/to/judge-protocol/mcp/serve
 
 ## Limits, stated plainly
 
-- Ruling requests go to Arc testnet only, as on the verifier page. On Arc mainnet the tools read and
-  verify; they do not ask for rulings.
+- Ruling requests go to Arc testnet only. On Arc mainnet a ruling moves real money, so the tools read and
+  verify there, and a person asks for the ruling on the verifier page or through the hosted API.
 - Only checks a computer can repeat: length, required terms, JSON shapes, an exact file, a live web
   address. Quality and taste are out of scope, and the tools say so rather than guess.
 - The judge reads deliveries of at most 1,000,000 bytes (262,144 on ArcBounty, where a delivery is one
