@@ -297,7 +297,7 @@ abstract contract ERC8183Conformance is Test {
         vm.recordLogs();
         _must(provider, _submitData(jobId, DELIVERABLE), "submit by the provider");
         assertEq(uint8(_status(jobId)), uint8(Status.Submitted), "status Submitted");
-        assertTrue(_loggedWord(DELIVERABLE), "no event from the escrow carries the deliverable");
+        assertTrue(_logged(vm.getRecordedLogs(), DELIVERABLE), "no event from the escrow carries the deliverable");
     }
 
     // ───────────── complete ─────────────
@@ -530,9 +530,8 @@ abstract contract ERC8183Conformance is Test {
 
     // ───────────── log reading ─────────────
 
-    /// True if any log the escrow emitted since recordLogs carries `word` as a topic or as a 32-byte data word.
-    function _loggedWord(bytes32 word) internal returns (bool) {
-        Vm.Log[] memory logs = vm.getRecordedLogs();
+    /// True if any of these logs is the escrow's and carries `word` as a topic or as a 32-byte data word.
+    function _logged(Vm.Log[] memory logs, bytes32 word) internal view returns (bool) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != _escrow()) continue;
             for (uint256 t = 0; t < logs[i].topics.length; t++) {

@@ -1,0 +1,65 @@
+name: ERC-8183 conformance
+description: Runs the rules of the ERC-8183 draft as tests against a deployed escrow, on a local fork. Nothing is sent to any chain and no key is needed.
+author: Vijay Gopal
+branding:
+  icon: check-square
+  color: purple
+
+inputs:
+  escrow:
+    description: The escrow's address.
+    required: true
+  rpc-url:
+    description: The RPC address of the chain it is on. Keep one with a key in it in a secret. A local chain (http://127.0.0.1:8545) works too.
+    required: true
+  token:
+    description: The token it pays in. Needed only if the escrow does not say, or knows more than one.
+    default: ""
+  block:
+    description: Measure at this block. The newest one if left out.
+    default: ""
+  accept:
+    description: Rules this escrow leaves out on purpose, by test name, separated by commas, spaces or new lines. Any other rule that is not followed still fails the job.
+    default: ""
+  proposed:
+    description: Set to true to run the tests of a deadline for submitted work too. The draft does not have that rule.
+    default: "false"
+
+outputs:
+  measured:
+    description: true, or false if the escrow could not be measured (the job then fails).
+    value: ${{ steps.check.outputs.measured }}
+  passed:
+    description: How many SHALL rules are followed.
+    value: ${{ steps.check.outputs.passed }}
+  of:
+    description: Out of how many.
+    value: ${{ steps.check.outputs.of }}
+  failed:
+    description: The test names of the rules that are not followed, accepted ones included, separated by commas.
+    value: ${{ steps.check.outputs.failed }}
+  unmeasured:
+    description: The test names of rules that could not be measured, accepted ones included. Usually empty. One that is not accepted fails the job.
+    value: ${{ steps.check.outputs.unmeasured }}
+
+runs:
+  using: composite
+  steps:
+    - id: forge
+      shell: bash
+      run: if forge --version 2> /dev/null | grep -qi "^forge"; then echo "there=true"; else echo "there=false"; fi >> "$GITHUB_OUTPUT"
+    - if: steps.forge.outputs.there == 'false'
+      uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      with:
+        version: v1.11.0
+        cache: false
+    - id: check
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/check.mjs"
+      env:
+        ERC8183_ESCROW: ${{ inputs.escrow }}
+        ERC8183_RPC: ${{ inputs.rpc-url }}
+        ERC8183_TOKEN: ${{ inputs.token }}
+        ERC8183_BLOCK: ${{ inputs.block }}
+        ERC8183_ACCEPT: ${{ inputs.accept }}
+        ERC8183_PROPOSED: ${{ inputs.proposed }}

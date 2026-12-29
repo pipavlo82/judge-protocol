@@ -1,0 +1,13 @@
+# A project of its own, so that checking an escrow needs forge-std and nothing else. check.mjs runs it.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.28"
+# The newest EVM this Foundry knows, so that an escrow compiled for it runs.
+evm_version = "osaka"
+optimizer = true
+optimizer_runs = 200
+allow_paths = ["../contracts"]
+remappings = ["erc8183-conformance/=../contracts/test/conformance/"]

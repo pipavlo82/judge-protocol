@@ -1,0 +1,55 @@
+# The conformance action the way another repository would use it: no submodules, no Foundry, an address and an RPC.
+# The accepted rules are the known differences in docs/CONFORMANCE.md, so a job goes red when a live escrow changes.
+name: ERC-8183 conformance of live escrows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - conformance/**
+      - contracts/test/conformance/ERC8183Conformance.sol
+      - contracts/test/conformance/AnyEscrow.sol
+      - .github/workflows/conformance.yml
+
+permissions:
+  contents: read
+
+jobs:
+  escrow:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Circle, Arc testnet
+            rpc: https://rpc.testnet.arc.io
+            escrow: "0x0747EEf0706327138c69792bF28Cd525089e4583"
+            accept: >-
+              test_setBudget_theClientMaySetIt test_fund_revertsWhenTheBudgetIsZero
+              test_fund_revertsWhenTheBudgetIsNotTheExpectedOne test_submit_revertsUnlessFunded
+          - name: ArcBounty, Arc mainnet
+            rpc: https://rpc.mainnet.arc.io
+            escrow: "0x64cA39Fc57315D0D488acCaC07c37C6E841CD058"
+            accept: >-
+              test_setBudget_theClientMaySetIt test_fund_revertsWhenTheBudgetIsZero
+              test_fund_revertsWhenTheBudgetIsNotTheExpectedOne test_submit_revertsUnlessFunded
+          - name: G2 Jobs, Arc mainnet
+            rpc: https://rpc.mainnet.arc.io
+            escrow: "0xac1d948e8127A173f6a594445277476aaE5353EB"
+            accept: test_claimRefund_aSubmittedJobAtExpiryRefundsInFull
+          - name: Virtuals V3, Base
+            rpc: https://mainnet.base.org
+            escrow: "0x238E541BfefD82238730D00a2208E5497F1832E0"
+            accept: >-
+              test_createJob_revertsWithoutAnEvaluator test_setBudget_theClientMaySetIt
+              test_fund_revertsWhenTheBudgetIsZero test_submit_revertsUnlessFunded
+              test_reject_anOpenJobByTheClientOnly test_claimRefund_aSubmittedJobAtExpiryRefundsInFull
+              test_claimRefund_revertsForOpenOrSettledJobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./conformance
+        with:
+          escrow: ${{ matrix.escrow }}
+          rpc-url: ${{ matrix.rpc }}
+          accept: ${{ matrix.accept }}

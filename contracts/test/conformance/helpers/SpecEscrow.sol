@@ -160,7 +160,7 @@ contract SpecEscrow is ReentrancyGuard {
         emit JobExpired(jobId);
     }
 
-    function getJob(uint256 jobId) external view returns (Job memory) {
+    function getJob(uint256 jobId) public view virtual returns (Job memory) {
         return jobs[jobId];
     }
 }

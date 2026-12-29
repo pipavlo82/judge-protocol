@@ -91,17 +91,19 @@ async function blockOf(url) {
   return Number(BigInt((await res.json()).result));
 }
 
+/** What a test's result says: "pass", "n/a", or "FAIL: " and what happened. */
+export function verdict(result) {
+  if (!result) return "not run";
+  if (result.status === "Success") return "pass";
+  if (result.status === "Skipped") return "n/a";
+  const reason = String(result.reason ?? "failed");
+  const must = reason.match(/^this call must succeed: (.*)$/);
+  return must ? `FAIL: ${must[1]} reverts` : `FAIL: ${reason}`;
+}
+
 export function matrix(results) {
   const bySuite = Object.fromEntries(Object.entries(results).map(([k, v]) => [k.split(":").pop(), v.test_results]));
-  const cell = (suite, test) => {
-    const r = bySuite[suite]?.[`${test}()`];
-    if (!r) return "not run";
-    if (r.status === "Success") return "pass";
-    if (r.status === "Skipped") return "n/a";
-    const reason = String(r.reason ?? "failed");
-    const must = reason.match(/^this call must succeed: (.*)$/);
-    return must ? `FAIL: ${must[1]} reverts` : `FAIL: ${reason}`;
-  };
+  const cell = (suite, test) => verdict(bySuite[suite]?.[`${test}()`]);
   const rows = RULES.map(([test, rule, level]) => [rule, level, ...TARGETS.map(([s]) => cell(s, test))]);
   const totals = TARGETS.map(([s]) => {
     const shall = RULES.filter(([, , l]) => l === "SHALL").map(([t]) => cell(s, t));
