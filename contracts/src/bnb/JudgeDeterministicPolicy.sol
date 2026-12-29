@@ -194,9 +194,12 @@ contract JudgeDeterministicPolicy is IJudgePolicy, Ownable2Step, EIP712 {
         if (v.timestamp <= verdictFloor[jobId]) return (PENDING, bytes32(0)); // superseded by a later verdict
         // From expiredAt on the kernel refunds the client, and it would still accept a verdict too. A verdict counts
         // strictly before that, so a job is never decided by which of two transactions lands first.
-        if (block.timestamp >= IBnbCommerce(commerce).getJob(jobId).expiredAt) return (PENDING, bytes32(0));
+        IBnbCommerce.Job memory job = IBnbCommerce(commerce).getJob(jobId);
+        if (block.timestamp >= job.expiredAt) return (PENDING, bytes32(0));
         (address recovered, ECDSA.RecoverError err,) = _hashTypedDataV4(_hashVerdict(v)).tryRecover(sig);
         if (err != ECDSA.RecoverError.NoError || !isSigner[recovered]) return (PENDING, bytes32(0));
+        // Nobody judges their own job, not even with a key on the list.
+        if (recovered == job.provider || recovered == job.client) return (PENDING, bytes32(0));
         return (v.pass ? APPROVE : REJECT, v.evidenceHash);
     }
 

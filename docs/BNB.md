@@ -51,8 +51,8 @@ sections). A client that calls the kernel itself can name the evaluator and the 
 
 ## What settles a job, and what never does
 
-`check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key,
-names this job, matches the deliverable hash the kernel recorded at submission (the router tells the policy on the
+`check` answers `APPROVE` or `REJECT` only when the evidence carries a verdict that is signed by an allowlisted key
+that is neither the job's client nor its provider, names this job, matches the deliverable hash the kernel recorded at submission (the router tells the policy on the
 kernel's submit hook), is consistent (`pass` implies `score >= threshold`), is not older than one day, is not dated
 ahead of the chain's clock, is not dated before the submission, reaches the chain before the job's `expiredAt`, and,
 when criteria were registered for the job, carries that `criteriaHash`. The kernel itself still takes a verdict after

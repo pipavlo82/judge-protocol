@@ -117,6 +117,7 @@ contract JudgeArbitrator is ReentrancyGuard, Ownable2Step, EIP712 {
     error RenounceDisabled();
     error SupersededRuling();
     error NotSignerOrOwner();
+    error SignerIsParty();
 
     /*//////////////////////////////////////////////////////////////
                              CONSTRUCTOR
@@ -164,6 +165,8 @@ contract JudgeArbitrator is ReentrancyGuard, Ownable2Step, EIP712 {
         IBountyAdapter.BountyMeta memory b = adapter.bounties(r.jobId);
         if (b.poster == address(0)) revert UnknownBounty();
         if (!b.inDispute || b.resolved) revert NotInDispute();
+        // Nobody rules on their own dispute, not even with a key on the list.
+        if (signer == b.assignedProvider || signer == b.poster) revert SignerIsParty();
         if (keccak256(bytes(b.submittedResultHash)) != r.submissionHash) revert SubmissionMismatch();
         if (keccak256(bytes(b.ipfsDescHash)) != r.descriptionHash) revert DescriptionMismatch();
 

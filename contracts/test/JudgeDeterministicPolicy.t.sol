@@ -503,4 +503,16 @@ contract JudgeDeterministicPolicyTest is Test {
         commerce.claimRefund(jobId);
         router.markExpired(jobId);
     }
+
+    /// As in JudgeEvaluator.t.sol: a judge key that belongs to the job's provider or client decides nothing there.
+    function test_aVerdictSignedByAPartyToTheJobIsNotAVerdict() public {
+        for (uint256 i = 0; i < 2; i++) {
+            (address party, uint256 key) = makeAddrAndKey(i == 0 ? "provider" : "client");
+            policy.setSigner(party, true);
+            uint256 jobId = _submittedJob();
+            JudgeDeterministicPolicy.Verdict memory v = _verdict(jobId, i == 0);
+            _assertNotDecided(jobId, _evidence(v, key));
+            router.settle(jobId, _evidence(v, signerKey)); // from a judge who has no part in the job
+        }
+    }
 }

@@ -781,4 +781,22 @@ contract JudgeArbitratorTest is Test {
         arb.supersede(jobId);
         assertEq(arb.rulingFloor(jobId), block.timestamp);
     }
+
+    /// As in JudgeEvaluator.t.sol: a judge key that belongs to the worker or the poster does not rule on their dispute.
+    function test_aRulingSignedByAPartyToTheBountyDoesNotCount() public {
+        for (uint256 i = 0; i < 2; i++) {
+            (address party, uint256 key) = makeAddrAndKey(i == 0 ? "worker" : "poster");
+            vm.prank(judgeOwner);
+            arb.addSigner(party);
+            vm.warp(vm.getBlockTimestamp() + arb.SIGNER_DELAY());
+            uint256 jobId = _disputedBounty(adapter);
+            JudgeArbitrator.Ruling memory r = _ruling(jobId, i == 0);
+            r.issuedAt = uint64(vm.getBlockTimestamp()); // via-IR keeps the block.timestamp from before the warp
+            bytes memory own = _sign(key, r);
+            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            arb.resolve(r, own);
+            arb.resolve(r, _sign(SIGNER_PK, r)); // from a judge who has no part in the bounty
+            assertTrue(_meta(jobId).resolved);
+        }
+    }
 }

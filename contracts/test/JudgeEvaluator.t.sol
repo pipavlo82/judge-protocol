@@ -478,4 +478,27 @@ contract JudgeEvaluatorTest is Test {
         judge.registerCriteria(jobId, CRITERIA);
         assertEq(judge.jobCriteria(jobId), CRITERIA);
     }
+
+    /// Check 12 of Predge's evaluator-checks found this one (test/evaluator/PredgeChecks.t.sol): a judge key that also
+    /// belongs to a job's provider could approve that job's work, and one that belongs to the client could refuse to pay.
+    function test_aVerdictSignedByAPartyToTheJobDoesNotCount() public {
+        uint256 honest = signerKey;
+        for (uint256 i = 0; i < 2; i++) {
+            (address party, uint256 key) = makeAddrAndKey(i == 0 ? "provider" : "client");
+            judge.setSigner(party, true);
+            uint256 jobId = _toSubmitted();
+            JudgeEvaluator.Verdict memory v = _verdict(jobId, i == 0); // the provider says yes, the client says no
+            signerKey = key;
+            bytes memory own = _sign(v);
+            signerKey = honest;
+            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            judge.relay(v, own);
+            vm.prank(party);
+            vm.expectRevert(bytes4(keccak256("SignerIsParty()")));
+            judge.submitVerdict(v, own);
+            // The same verdict from a judge who has no part in the job settles it.
+            judge.relay(v, _sign(v));
+            assertEq(judge.getVerdict(jobId).evidenceHash, EVIDENCE);
+        }
+    }
 }

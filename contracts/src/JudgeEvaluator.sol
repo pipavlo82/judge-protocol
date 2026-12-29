@@ -122,6 +122,7 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
     error SupersededVerdict();
     error PauseRequired();
     error SettlementClosed();
+    error SignerIsParty();
 
     /*//////////////////////////////////////////////////////////////
                               MODIFIERS
@@ -236,6 +237,8 @@ contract JudgeEvaluator is ReentrancyGuard, Ownable2Step, EIP712 {
         //    evaluator (otherwise complete/reject would revert on the ACP side).
         if (job.status != IACP.JobStatus.Submitted) revert JobNotSubmitted();
         if (job.evaluator != address(this)) revert JobNotSubmitted();
+        // Nobody judges their own job, not even with a key on the list.
+        if (signer == job.provider || signer == job.client) revert SignerIsParty();
         // From here on the escrow refunds the client, and it may still accept a verdict too. A verdict settles strictly
         // before that, so a job is never decided by which of two transactions lands first.
         if (block.timestamp >= _settleBy(v.jobId, job.expiredAt)) revert SettlementClosed();
