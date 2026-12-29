@@ -12,9 +12,9 @@
 // It needs no keys and only reads. The definitions are in reputation-census-lib.js. If an agent cannot be read, or a
 // giver's entries on an agent have a hole, it prints no numbers and exits 1.
 import fs from "node:fs";
-import { BaseError, ContractFunctionRevertedError, createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, http, parseAbi } from "viem";
 import { fetchAll } from "./census-lib.js";
-import { countAgents, summarizeFeedback } from "./reputation-census-lib.js";
+import { agentExists, countAgents, printable, summarizeFeedback } from "./reputation-census-lib.js";
 
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : dflt; };
@@ -29,23 +29,11 @@ const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const OUT = opt("--out");
 
 const abi = parseAbi([
-  "function ownerOf(uint256 agentId) view returns (address)",
   "function readAllFeedback(uint256 agentId, address[] clientAddresses, string tag1, string tag2, bool includeRevoked) view returns (address[] clients, uint64[] feedbackIndexes, int128[] values, uint8[] valueDecimals, string[] tag1s, string[] tag2s, bool[] revokedStatuses)",
 ]);
 const client = createPublicClient({ transport: http(RPC, { retryCount: 6, retryDelay: 800, timeout: 40_000 }) });
 const chainId = await client.getChainId();
 const blockNumber = opt("--block") ? BigInt(opt("--block")) : await client.getBlockNumber();
-
-/** Whether an agent exists. Only the registry's own revert means no: an RPC failure must never shorten the census. */
-async function exists(id) {
-  try {
-    await client.readContract({ address: IDENTITY, abi, functionName: "ownerOf", args: [BigInt(id)], blockNumber });
-    return true;
-  } catch (e) {
-    if (e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError)) return false;
-    throw e;
-  }
-}
 
 async function readBatch(ids) {
   const res = await client.multicall({ multicallAddress: MULTICALL3, allowFailure: false, blockNumber,
@@ -57,7 +45,7 @@ async function readBatch(ids) {
   });
 }
 
-const agents = await countAgents(exists);
+const agents = await countAgents((id) => agentExists(client, IDENTITY, id, blockNumber));
 console.log(`chain ${chainId}, block ${blockNumber}: ${agents} agents`);
 const rows = [];
 const { failed } = await fetchAll(Array.from({ length: agents }, (_, id) => id), readBatch,
@@ -76,5 +64,5 @@ let sum = 0;
 for (const g of s.givers.slice(0, 12)) { sum += g.share; console.log(`  ${g.address} ${String(g.entries).padStart(7)} ${pct(g.share)}  on ${g.agents} agents  (running total ${pct(sum).trim()})`); }
 if (s.givers.length > 12) console.log(`  and ${s.givers.length - 12} more`);
 console.log("\nFirst tag (second tags)");
-for (const t of s.tags.slice(0, 15)) console.log(`  ${String(t.entries).padStart(7)} ${pct(t.share)}  ${t.tag || "(none)"}  (${t.second.slice(0, 3).map((x) => x || "none").join(", ")}${t.second.length > 3 ? ` and ${t.second.length - 3} more` : ""})`);
+for (const t of s.tags.slice(0, 15)) console.log(`  ${String(t.entries).padStart(7)} ${pct(t.share)}  ${printable(t.tag) || "(none)"}  (${t.second.slice(0, 3).map((x) => printable(x) || "none").join(", ")}${t.second.length > 3 ? ` and ${t.second.length - 3} more` : ""})`);
 if (s.tags.length > 15) console.log(`  and ${s.tags.length - 15} more`);

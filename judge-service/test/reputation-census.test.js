@@ -2,8 +2,9 @@
 // chain data gets the same numbers; these tests pin what is counted and what makes the census refuse to answer.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RpcRequestError, createPublicClient, custom, encodeErrorResult, pad, parseAbi } from "viem";
 
-const { countAgents, summarizeFeedback } = await import("../src/reputation-census-lib.js");
+const { agentExists, countAgents, printable, summarizeFeedback } = await import("../src/reputation-census-lib.js");
 
 const a = (n) => "0x" + n.toString(16).padStart(40, "0");
 /** `n` entries from one giver on one agent, indexed from 1 as the registry does. */
@@ -70,4 +71,44 @@ test("the number of agents is found from which ids exist, in few reads", async (
     assert.equal(found, n);
     assert.ok(reads <= 26, `${n} agents took ${reads} reads`);
   }
+});
+
+// The end of the list is where an id does not exist. If anything else were read as "does not exist", a passing RPC error
+// would cut the census short and the numbers would still look complete.
+const REGISTRY = a(0x8004);
+const errors = parseAbi(["error ERC721NonexistentToken(uint256 tokenId)", "error Paused()"]);
+const nonexistent = (id) => encodeErrorResult({ abi: errors, errorName: "ERC721NonexistentToken", args: [id] });
+/** Asks agentExists about id 7 on a chain whose RPC answers eth_call with `answer`. */
+const ask = (answer) => agentExists(createPublicClient({ transport: custom({ request: async ({ method }) => {
+  assert.equal(method, "eth_call");
+  return answer();
+} }, { retryCount: 0 }) }), REGISTRY, 7, 100n);
+/** The error viem's HTTP transport throws for an RPC error with this code, message and data. */
+const rpcError = (code, message, data) => () => { throw new RpcRequestError({ body: {}, url: "http://rpc.test", error: { code, message, data } }); };
+
+test("an agent exists when the registry names its owner", async () => {
+  assert.equal(await ask(() => pad(a(5))), true);
+});
+
+test("an agent does not exist when the registry says so, about that id", async () => {
+  assert.equal(await ask(rpcError(3, "execution reverted", nonexistent(7n))), false);
+  assert.equal(await ask(rpcError(-32000, "execution reverted", nonexistent(7n))), false);
+  await assert.rejects(ask(rpcError(3, "execution reverted", nonexistent(8n))), "the answer is about another id");
+});
+
+test("any other failure is an error, never the end of the list", async () => {
+  await assert.rejects(ask(rpcError(-32603, "Internal error")), "an internal RPC error");
+  await assert.rejects(ask(rpcError(-32603, "execution reverted")), "a revert without a reason");
+  await assert.rejects(ask(rpcError(3, "execution reverted", encodeErrorResult({ abi: errors, errorName: "Paused" }))), "another revert");
+  await assert.rejects(ask(rpcError(-32005, "rate limit exceeded")), "a rate limit");
+  await assert.rejects(ask(() => "0x"), "an address with no contract");
+});
+
+// Tags are free text that anyone can write on chain, so they must not reach a terminal as they are.
+test("a tag is printed without control or direction characters, and not at any length", () => {
+  assert.equal(printable("liveness-check"), "liveness-check");
+  assert.equal(printable("caf\u00e9 \u4f60\u597d"), "caf\u00e9 \u4f60\u597d", "ordinary text is left alone");
+  assert.equal(printable("a\u001b[2Jb\nc"), "a\\u001b[2Jb\\u000ac");
+  assert.equal(printable("x\u009b31m\u202ey"), "x\\u009b31m\\u202ey");
+  assert.equal(printable("z".repeat(500)), "z".repeat(60) + "...");
 });

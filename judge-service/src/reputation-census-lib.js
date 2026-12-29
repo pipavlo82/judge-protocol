@@ -2,6 +2,38 @@
 //
 // An entry is { agent, client, index, tag1, tag2, revoked }, where client is the address that gave the feedback and
 // index is the registry's own number for it (each client's entries on an agent run 1, 2, 3 ...).
+import { BaseError, ContractFunctionRevertedError, parseAbi } from "viem";
+
+const IDENTITY_ABI = parseAbi([
+  "function ownerOf(uint256 agentId) view returns (address)",
+  "error ERC721NonexistentToken(uint256 tokenId)",
+]);
+
+/**
+ * Whether the IdentityRegistry holds agent `id` at `blockNumber`. Only the registry's own ERC721NonexistentToken, about this
+ * id, means no. Everything else is thrown: viem reports some plain RPC failures as reverts, and reading one of those as
+ * "does not exist" would end the list early without a trace.
+ */
+export async function agentExists(client, identity, id, blockNumber) {
+  try {
+    await client.readContract({ address: identity, abi: IDENTITY_ABI, functionName: "ownerOf", args: [BigInt(id)], blockNumber });
+    return true;
+  } catch (e) {
+    const revert = e instanceof BaseError ? e.walk((x) => x instanceof ContractFunctionRevertedError) : null;
+    if (revert?.data?.errorName === "ERC721NonexistentToken" && revert.data.args[0] === BigInt(id)) return false;
+    throw e;
+  }
+}
+
+/**
+ * On-chain text made safe to print: anyone can write a tag, so control characters (which can drive a terminal) and
+ * direction marks (which can reorder a line) are shown as escapes, and long text is cut.
+ */
+export function printable(text, max = 60) {
+  const cut = text.length > max ? text.slice(0, max) + "..." : text;
+  return cut.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => [...Array(c.length).keys()]
+    .map((i) => "\\u" + c.charCodeAt(i).toString(16).padStart(4, "0")).join(""));
+}
 
 /**
  * How many agents an IdentityRegistry holds, from exists(id). Ids are given out in order from 0, so this doubles until
