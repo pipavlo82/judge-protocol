@@ -40,6 +40,21 @@ test('no verdict and expired: an error that says the job expired unjudged', asyn
   const r = await verify(jobs, 940003);
   assert.equal(app.outcome(r), 'error');
   assert.match(r.error, /expired/);
+  assert.match(r.error, /already took/, 'the escrow is Expired only once the refund was claimed');
+});
+
+test('submitted, not ruled, and past its deadline: says the client can take the money back, and offers no ruling button', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const jobs = { ...await synthJob({ id: 940008, criteria: LEN, content: TEXT, noVerdict: true, expiredAt: now - 1 }),
+    ...await synthJob({ id: 940009, criteria: LEN, content: TEXT, noVerdict: true, expiredAt: now + 3600 }) };
+  const late = await verify(jobs, 940008);
+  assert.equal(app.outcome(late), 'error', JSON.stringify(late.awaiting));
+  assert.match(late.error, /deadline/);
+  assert.match(late.error, /claimRefund/);
+  assert.equal(present(late).canRequestRuling, false);
+  const inTime = await verify(jobs, 940009);
+  assert.equal(app.outcome(inTime), 'awaiting', String(inTime.error || ''));
+  assert.equal(present(inTime).canRequestRuling, true);
 });
 
 test('a job naming a different evaluator is not ours to rule on', async () => {

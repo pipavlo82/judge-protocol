@@ -78,8 +78,9 @@ test("jobs that cannot be ruled are never asked to pay", async () => {
     { id: 303, status: "Funded", submitted: false },
     { id: 304, status: "Expired", submitted: false },
     { id: 305, status: "Completed", verdict },
+    { id: 306, expiredAt: BigInt(Math.floor(Date.now() / 1000) - 60) }, // submitted, and past its deadline
   ] });
-  const want = { 302: "not-ours", 303: "not-submitted", 304: "expired", 305: "already-judged", 399: "not-found" };
+  const want = { 302: "not-ours", 303: "not-submitted", 304: "expired", 305: "already-judged", 306: "expired", 399: "not-found" };
   for (const [id, result] of Object.entries(want)) {
     const r = await paid({ jobId: id });
     assert.notEqual(r.status, 402, `${id} must not be asked to pay`);
@@ -90,6 +91,25 @@ test("jobs that cannot be ruled are never asked to pay", async () => {
   assert.equal((await paid({ jobId: "abc" })).status, 400);
   assert.equal(m.calls.writeContract.length, 0);
   assert.equal(gw.calls.getSupported + gw.calls.verify.length + gw.calls.settle.length, 0);
+});
+
+test("a payment that settles as the deadline passes is owned up to: no verdict, and no advice to ask again", async () => {
+  const { m, gw, paid } = setup({ jobs: [{ id: 307 }] });
+  const header = await payHeader(await required(paid, "307"));
+  const { settle } = gw.facilitator;
+  gw.facilitator.settle = async (...args) => {
+    const settled = await settle(...args);
+    m.clients.publicClient.getBlock = async () => ({ number: 1n, timestamp: m.jobs.get(307n).expiredAt });
+    return settled;
+  };
+  const r = await paid({ jobId: "307", paymentHeader: header });
+  assert.equal(r.body.result, "expired", JSON.stringify(r.body));
+  assert.equal(r.status, 502, "paid and not delivered is a failure, not a 200");
+  assert.equal(r.body.charged, true);
+  assert.match(r.body.error, /deadline/);
+  assert.doesNotMatch(r.body.error, /ask again for free/);
+  assert.doesNotMatch(r.body.error, /nothing was signed/, "a retry can end here with a signature already made");
+  assert.equal(m.calls.writeContract.length, 0);
 });
 
 test("a payment signed by Circle's own client is accepted: settled once, then the verdict is signed", async () => {

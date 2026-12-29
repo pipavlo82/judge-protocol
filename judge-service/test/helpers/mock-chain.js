@@ -31,7 +31,7 @@ const EMPTY_VERDICT = { jobId: 0n, criteriaHash: padHex("0x0"), deliverable: pad
 
 /**
  * @param {object} o
- * @param {Array<object>} o.jobs  each: { id, evaluator?, status?, budget?, description?, content?, block?, submitted? (default true), txHash? }
+ * @param {Array<object>} o.jobs  each: { id, evaluator?, status?, budget?, description?, content?, block?, submitted? (default true), txHash?, expiredAt? (default: a day from now) }
  * @param {bigint} [o.latest]
  * @param {"ok"|"revert-then-judged"|"revert"|"mined-revert"|"mined-revert-then-judged"|"transient-then-ok"|"transient"|"receipt-timeout-landed"} [o.relay]
  *        mined-revert*: the tx is accepted and mined but reverts (the receipt says so)
@@ -57,7 +57,7 @@ export function mockChain(o) {
     const job = {
       id: BigInt(j.id), client: CLIENT, provider: PROVIDER, evaluator: j.evaluator ?? JUDGE,
       description: j.description ?? describe(j.criteria), budget: j.budget ?? 1_000_000n,
-      expiredAt: j.expiredAt ?? 0n, status: STATUS[j.status ?? "Submitted"], hook: "0x0000000000000000000000000000000000000000",
+      expiredAt: j.expiredAt ?? BigInt(Math.floor(Date.now() / 1000) + 86_400), status: STATUS[j.status ?? "Submitted"], hook: "0x0000000000000000000000000000000000000000",
     };
     jobs.set(job.id, job);
     if (j.verdict) verdicts.set(job.id, j.verdict);

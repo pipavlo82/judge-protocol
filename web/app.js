@@ -670,9 +670,17 @@ export async function verifyJob(jobId, pastedDeliverable) {
       out.error = `This job names a different evaluator (${job.evaluator}), so Judge Protocol does not rule on it.`;
       return out;
     }
-    if (job.status === 'Submitted') { out.awaiting = { status: job.status }; return out; }
+    if (job.status === 'Submitted') {
+      // The judge signs nothing once the escrow's refund is open, so asking for a ruling would only disappoint.
+      if (Date.now() / 1000 >= job.expiredAt) {
+        out.error = 'This job reached its deadline without a ruling. The judge no longer rules on it; the client can take the escrow back with claimRefund.';
+        return out;
+      }
+      out.awaiting = { status: job.status };
+      return out;
+    }
     if (job.status === 'Open' || job.status === 'Funded') { out.error = 'This job has not been submitted yet, so there is nothing to rule on.'; return out; }
-    if (job.status === 'Expired') { out.error = 'This job expired without a ruling; the client can claim a refund.'; return out; }
+    if (job.status === 'Expired') { out.error = 'This job expired without a ruling; the client already took the escrow back.'; return out; }
     out.error = 'No on-chain verdict recorded for this job.';
     return out;
   }

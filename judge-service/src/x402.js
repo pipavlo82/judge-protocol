@@ -274,6 +274,10 @@ export function createPaidJudge({
       if (r.body.result === "already-judged") {
         return out(200, { ...r.body, charged: receipt.charged, payment, note: "another request settled the same verdict first; your payment covered this ruling" }, headers);
       }
+      if (r.body.result === "expired") {
+        return out(502, { ...r.body, charged: receipt.charged, payment,
+          error: `your payment settled, but the job reached its deadline before the verdict could settle, and asking again cannot change that: please report it at ${ISSUES_URL}` }, headers);
+      }
       return out(r.status, { ...r.body, charged: receipt.charged, payment, detail: r.body.error ?? r.body.reason ?? null,
         error: r.body.reverted
           ? `your payment settled but the contract refused the verdict (see detail). That is a fault on the judge's side, and asking again fails the same way until it is fixed: please report it at ${ISSUES_URL}`

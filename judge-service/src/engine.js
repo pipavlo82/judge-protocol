@@ -166,6 +166,11 @@ export async function prepareRuling(jobId, deliverableHash, clients, submitTxHas
     log(`skip: status ${STATUS[status]}`);
     return { outcome: "skip", reason: `status is ${STATUS[status]}, not Submitted` };
   }
+  const late = await tooLate(publicClient, expiredAt, START_MARGIN_S);
+  if (late) {
+    log(`skip: ${late.reason}`);
+    return late;
+  }
   // Gas-drain guard: refuse to spend a verdict tx on a sub-threshold job.
   if (budget < MIN_BUDGET) {
     log(`skip: budget ${budget} < MIN_BUDGET ${MIN_BUDGET} (spam guard)`);
@@ -260,10 +265,34 @@ export async function verdictTimestamp(publicClient, nowMs = Date.now()) {
   return (head < now ? head : now) - VERDICT_CLOCK_MARGIN_S;
 }
 
+// From expiredAt on the escrow refunds the client, and the evaluators deployed so far would still settle a late
+// verdict, so the judge holds the deadline itself. A verdict is signed or sent only with SETTLE_MARGIN_S to spare.
+// A ruling starts, and is paid for, only with START_MARGIN_S left, so the checks and a payment fit in between.
+export const SETTLE_MARGIN_S = 30n;
+export const START_MARGIN_S = 60n;
+
+/** Seconds until the refund opens, by whichever is later: the chain's clock or this machine's. */
+export async function secondsLeft(publicClient, expiredAt, nowMs = Date.now()) {
+  const now = BigInt(Math.floor(nowMs / 1000));
+  const head = BigInt((await publicClient.getBlock({ blockTag: "latest" })).timestamp);
+  return expiredAt - (head > now ? head : now);
+}
+
+/** Null while a verdict can still settle with `marginS` to spare; otherwise the outcome to report instead. */
+export async function tooLate(publicClient, expiredAt, marginS) {
+  const left = await secondsLeft(publicClient, expiredAt);
+  if (left > marginS) return null;
+  return { outcome: "expired", reason: left > 0n
+    ? "the job is too close to its deadline for a verdict to settle in time; once it passes, the client can take the escrow back with claimRefund"
+    : "the job reached its deadline without a verdict; the client can take the escrow back with claimRefund" };
+}
+
 /** Store the evidence, sign the verdict (EIP-712) and settle it on chain. */
 export async function settleRuling(prepared, clients, { retries = 2, retryDelayMs = 1500 } = {}) {
   const { publicClient, signerAccount, relayerWallet } = clients;
   const log = (...a) => console.log(`[job ${prepared.jobId}]`, ...a);
+  const late = await tooLate(publicClient, prepared.expiredAt, SETTLE_MARGIN_S);
+  if (late) return late;
   const timestamp = await verdictTimestamp(publicClient);
   const { evidenceHash, file } = storeEvidence(prepared.verdictObj);
   log(`evidence stored: ${file} (hash ${evidenceHash.slice(0, 18)}…)`);
@@ -280,6 +309,10 @@ export async function settleRuling(prepared, clients, { retries = 2, retryDelayM
   const sig = await signVerdict(signerAccount, verdict);
   const judged = (txHash) => ({ outcome: "judged", pass: prepared.pass, score: prepared.score, threshold: prepared.threshold, txHash, evidenceHash,
     timestamp: Number(verdict.timestamp) });
+  const landed = async () => {
+    const onChain = await publicClient.readContract({ address: config.judgeAddress, abi: judgeAbi, functionName: "getVerdict", args: [prepared.jobId] }).catch(() => null);
+    return !!onChain && BigInt(onChain.timestamp ?? 0) !== 0n && String(onChain.evidenceHash).toLowerCase() === evidenceHash.toLowerCase();
+  };
   for (let attempt = 0; ; attempt++) {
     try {
       const { hash } = await submitVerdictOnChain(relayerWallet, publicClient, verdict, sig);
@@ -288,14 +321,15 @@ export async function settleRuling(prepared, clients, { retries = 2, retryDelayM
     } catch (e) {
       if (isRevert(e)) throw e; // the contract refused; judgeNow reports a verdict someone else landed
       // The transaction may have landed even though the answer never came back: look before resending.
-      const onChain = await publicClient.readContract({ address: config.judgeAddress, abi: judgeAbi, functionName: "getVerdict", args: [prepared.jobId] }).catch(() => null);
-      if (onChain && BigInt(onChain.timestamp ?? 0) !== 0n && String(onChain.evidenceHash).toLowerCase() === evidenceHash.toLowerCase()) {
+      if (await landed()) {
         log(`verdict confirmed on chain after: ${e.message}`);
         return judged(e.hash ?? null);
       }
       if (attempt >= retries) throw e;
       log(`verdict send failed (${String(e.message).slice(0, 120)}); retrying`);
       await sleep(retryDelayMs * (attempt + 1));
+      const lateNow = await tooLate(publicClient, prepared.expiredAt, SETTLE_MARGIN_S);
+      if (lateNow) return (await landed()) ? judged(e.hash ?? null) : lateNow;
     }
   }
 }

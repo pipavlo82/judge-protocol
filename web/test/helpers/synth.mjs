@@ -46,6 +46,7 @@ let slot = 0;
  * @param {boolean} [o.viaWallet]               provider submits through a contract wallet (execute(ACP, 0, submit(...)))
  * @param {boolean} [o.noVerdict]               no verdict on chain yet (getVerdict returns the empty struct)
  * @param {string} [o.status]                   job status name override (Open, Funded, Submitted, Completed, Rejected, Expired)
+ * @param {number} [o.expiredAt]                the job's deadline in Unix seconds (default: a day from now)
  */
 export async function synthJob(o) {
   const content = typeof o.content === 'string' ? Buffer.from(o.content, 'utf8') : Buffer.from(o.content);
@@ -83,7 +84,7 @@ export async function synthJob(o) {
     [{ type: 'tuple', components: [
       { type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'string' },
       { type: 'uint256' }, { type: 'uint256' }, { type: 'uint8' }, { type: 'address' }] }],
-    [[BigInt(o.id), CLIENT, PROVIDER, o.evaluator || JUDGE, description, 1000000n, 0n, statusIndex, '0x' + '0'.repeat(40)]],
+    [[BigInt(o.id), CLIENT, PROVIDER, o.evaluator || JUDGE, description, 1000000n, BigInt(o.expiredAt ?? Math.floor(Date.now() / 1000) + 86400), statusIndex, '0x' + '0'.repeat(40)]],
   );
   const input = '0x9e63798d' + encodeAbiParameters(
     [{ type: 'uint256' }, { type: 'bytes32' }, { type: 'bytes' }],

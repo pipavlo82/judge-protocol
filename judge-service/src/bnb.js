@@ -2,7 +2,8 @@
 // With JudgeRouter and JudgeDeterministicPolicy (contracts/src/bnb, docs/BNB.md) the verdict is a signed Judge ruling
 // passed as settle's evidence. This module produces that ruling from chain data plus the provider's manifest,
 // recomputing every link instead of trusting whoever served the bytes:
-//   - the job is Submitted, names the router as evaluator and hook, and the router bound it to the policy;
+//   - the job is Submitted, its deadline is ahead, it names the router as evaluator and hook, and the router bound
+//     it to the policy;
 //   - the deliverable URL comes from the provider's own submit transaction (optParams {"deliverable_url": ...});
 //   - the manifest's hash, computed exactly as the SDK computes it (keccak256 of Python-compatible canonical JSON
 //     over the manifest's fields), equals the deliverable the kernel recorded, and it names this job and chain;
@@ -19,6 +20,7 @@ import { createPublicClient, decodeFunctionData, encodeAbiParameters, getAddress
   keccak256, parseAbi, parseAbiItem, stringToBytes } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { criteriaBlockText } from "./criteria.js";
+import { SETTLE_MARGIN_S } from "./engine.js";
 import { dryRunEvaluate } from "./evaluate.js";
 import { safeFetch } from "./safe-fetch.js";
 import { VERDICT_TYPES } from "./signer.js";
@@ -125,6 +127,8 @@ export async function ruleOnBnbJob({ chainId, jobId, job, router, policy, boundP
   if (!isAddress(String(router)) || !isAddress(String(policy))) return abstain("router and policy must be addresses");
   if (!job || BigInt(job.id ?? 0) !== BigInt(jobId)) return abstain("no such job on the kernel");
   if (STATUS[Number(job.status)] !== "Submitted") return abstain(`the job is ${STATUS[Number(job.status)] ?? "unknown"}, not Submitted`);
+  const at = BigInt(timestamp ?? Math.floor(Date.now() / 1000));
+  if (BigInt(job.expiredAt) - at <= SETTLE_MARGIN_S) return abstain("the job reached its deadline, or is too close to it for a verdict to settle in time");
   if (!same(job.evaluator, router) || !same(job.hook, router)) return abstain("the job's evaluator and hook are not this router");
   if (!same(boundPolicy, policy)) return abstain("the router has not bound this job to this policy");
   if (!(manifestBytes instanceof Uint8Array)) return abstain("the manifest is missing");
@@ -150,7 +154,7 @@ export async function ruleOnBnbJob({ chainId, jobId, job, router, policy, boundP
   const b = r.body;
   const verdict = {
     jobId: BigInt(jobId), criteriaHash: b.criteriaHash, deliverable: mHash, score: b.score, threshold: b.threshold,
-    pass: b.pass, evidenceHash: b.evidenceHash, timestamp: BigInt(timestamp ?? Math.floor(Date.now() / 1000)),
+    pass: b.pass, evidenceHash: b.evidenceHash, timestamp: at,
   };
   return {
     status: "ruled", verdict,
