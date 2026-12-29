@@ -101,6 +101,8 @@ An evaluator can hold the deadline itself, whatever its escrow does. In this rep
 (`contracts/test/SettlementDeadline.t.sol`, `ArcMainnetFork.t.sol`, `JudgeOnBnbKernelFork.t.sol`), and the judge service
 stops signing and sending 30 seconds before it. The contracts deployed so far are older and do not have this check.
 
+To check an evaluator contract, yours or another, see the [evaluator profile](EVALUATOR-PROFILE.md).
+
 ## Run it
 
 ```bash
