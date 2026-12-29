@@ -178,6 +178,9 @@ key, so on mainnet the paid route answers 503 (and charges nobody) rather than u
   enforced in code, contractors are chosen by their on-chain record, the judge is paid per ruling
   over x402, and every decision goes into a hash-chained log anchored on chain. A recorded run on
   Arc testnet (jobs 186764 to 186767) is in `agent/runs/`.
+- **Reputation census:** `node judge-service/src/reputation-census.mjs --rpc <url>` reads every ERC-8004 feedback entry on a
+  chain and shows who wrote it. On Avalanche's C-Chain at block 104,336,814: 14,639 entries about 1,782 of 1,866 agents,
+  all from 12 addresses, 97% of them tagged `trust` or `liveness`.
 - **Census:** [`docs/CENSUS.md`](docs/CENSUS.md), every job on Circle's testnet ERC-8183 contract
   read from chain: 71.79% are graded by their own client or provider, no hook has ever been used,
   and five single-client evaluators carry half the third-party volume. The same count on Virtuals'
@@ -280,7 +283,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         349 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         356 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -313,7 +316,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 - ✅ **Other EVM chains**: one script puts the whole stack on a chain that has no ERC-8183 escrow
   ([docs/ANY-CHAIN.md](docs/ANY-CHAIN.md)). Five fork tests run it on Avalanche's C-Chain and Fuji with the chain's own
   USDC and ERC-8004 registries. It is not deployed on Avalanche yet.
-- ✅ **349/349 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+- ✅ **356/356 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
   30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
@@ -363,7 +366,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 cd contracts && git submodule update --init --recursive && forge test   # 417/417, plus 40 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 349/349
+cd ../judge-service && npm install && npm test                          # 356/356
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js
