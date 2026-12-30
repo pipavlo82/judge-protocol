@@ -281,53 +281,135 @@ test("a skipped test counts as a rule that does not apply only for a reason of t
   for (const reason of [undefined, null, "", "no", "the hook is not called here "]) assert.equal(verdict({ status: "Skipped", reason }), "not run", String(reason));
 });
 
+test("Foundry 1.7 calls a skipped test failed if a call reverted before the skip: the same answer as from the other versions", () => {
+  const late = (words) => verdict({ status: "Failure", reason: `FOUNDRY::SKIP${words}` });
+  for (const reason of NOT_HERE) assert.equal(late(reason), "n/a");
+  assert.equal(late("no\n::error title=forged::a forged error"), "not run", "and other words count for as little");
+  assert.equal(verdict({ status: "Failure", reason: "a stranger set the provider" }), "FAIL: a stranger set the provider");
+});
+
 // The worst thing this tool could do is blame an escrow for an RPC that gave out halfway.
-test("an RPC that gives out during the run, whenever that is: not measured, never a broken rule", async () => {
-  let asked = 0, until = Infinity, cut = 0;
-  const proxy = http.createServer((req, res) => {
+/** An RPC in front of the local chain. `answer` may say something itself, as [status, text], or null to hang up. */
+async function between(answer) {
+  const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
     req.on("end", async () => {
-      if (++asked > until) return res.writeHead(500).end("limited"); // a 429 fails the same way, after 7 seconds of retries
-      const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
-      res.writeHead(200, { "content-type": "application/json" }).end(await r.text());
+      const own = answer(JSON.parse(body));
+      if (own === null) return req.destroy();
+      const [status, text] = own ?? [200, await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body })).text()];
+      res.writeHead(status, { "content-type": "application/json" }).end(text);
     });
   });
-  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${proxy.address().port}/v2/my-secret-key-0123456789`;
-  const run = () => new Promise((done) => execFile(process.execPath, [CHECK, "--rpc", url, "--escrow", at.spec, "--json"], {
-    encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, FOUNDRY_NO_STORAGE_CACHING: "true" },
-  }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { url: `http://127.0.0.1:${server.address().port}/v2/my-secret-key-0123456789`, close: () => server.close() };
+}
+
+/** Runs the tool without blocking this process, which is also the RPC that it asks. */
+const run = (args, env = {}) => new Promise((done) => execFile(process.execPath, [CHECK, ...args], {
+  encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, GITHUB_OUTPUT: "", GITHUB_STEP_SUMMARY: "", FOUNDRY_NO_STORAGE_CACHING: "true", ...env },
+}, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+
+test("an RPC that gives out during the run, whenever that is: not measured, never a broken rule", async () => {
+  let asked = 0, until = Infinity, cut = 0;
+  const rpc = await between(() => (++asked > until ? [500, "limited"] : undefined));
   try {
-    assert.equal((await run()).code, 0, "the whole run through the proxy");
+    assert.equal((await run(["--rpc", rpc.url, "--escrow", at.spec, "--json"])).code, 0, "the whole run through the proxy");
     const all = asked;
     for (const share of [0.05, 0.3, 0.6, 0.7, 0.8, 0.9, 0.98]) {
       asked = 0;
       until = Math.floor(all * share);
-      const r = await run();
+      const r = await run(["--rpc", rpc.url, "--escrow", at.spec, "--json"]);
       // The tests share what they fetch, so one run asks a little more than the next: this one may have been done by then.
       const refused = asked > until;
       cut += refused;
       assert.equal(r.code, refused ? 2 : 0, `${until} of about ${all} requests answered, ${asked} made: ${r.out}`);
       assert.equal(JSON.parse(r.out).measured, !refused);
+      if (refused) assert.match(JSON.parse(r.out).why, /the RPC failed during the run/, "and it says why");
       assert.doesNotMatch(r.out + r.err, /my-secret-key/);
     }
     assert.ok(cut >= 4, `only ${cut} runs were cut short`);
   } finally {
-    proxy.close();
+    rpc.close();
   }
 });
 
-test("an RPC that answers nonsense: not measured, and not the exit code of a broken rule", async () => {
-  const odd = http.createServer((req, res) => res.writeHead(200, { "content-type": "application/json" }).end('{"jsonrpc":"2.0","id":1,"result":"zebra"}'));
-  await new Promise((r) => odd.listen(0, "127.0.0.1", r));
+// Foundry can take a read that failed for a call that reverts, and a test that expects a revert may then pass. This stands in for a
+// version that says nothing at all: it asks one question and reports every rule as followed.
+test("a forge that keeps quiet about a read without an answer: not measured all the same", async () => {
+  const dir = mkdtempSync(join(tmp, "quiet-"));
+  writeFileSync(join(dir, "forge"), `#!/usr/bin/env node
+if (process.argv[2] === "--version") console.log("forge Version: 1.8.0");
+else fetch(process.env.ERC8183_RPC, { method: "POST", body: process.env.ASKS }).then((r) => r.text()).catch(() => {}).then(() => console.log(process.env.SAYS));
+`, { mode: 0o755 });
+  const call = "f(uint256)";
+  const learned = { createJob: call, setProvider: call, setBudget: call, fund: call, submit: call, complete: call, reject: call, claimRefund: call, read: call, token: at.token, hook: "none", refundDelay: "0" };
+  const results = Object.fromEntries(RULES.map(([t]) => [`${t}()`, { status: "Success", reason: null }]));
+  results["test_forms()"] = { status: "Success", reason: null, decoded_logs: Object.entries(learned).map((l) => l.join(": ")) };
+  const env = { PATH: `${dir}:${process.env.PATH}`, SAYS: JSON.stringify({ "test/DeployedEscrow.t.sol:DeployedEscrow": { test_results: results } }) };
+  let says;
+  const rpc = await between(({ id, method }) => (/^eth_(chainId|blockNumber)$/.test(method) ? undefined : says?.(id)));
+  const error = (code, message) => (id) => [200, JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })];
+  const asks = async (method, params, answer) => {
+    says = answer;
+    const r = await run(["--rpc", rpc.url, "--escrow", at.spec, "--json"], { ...env, ASKS: JSON.stringify({ jsonrpc: "2.0", id: 7, method, params }) });
+    assert.doesNotMatch(r.out + r.err, /my-secret-key/);
+    return { code: r.code, ...JSON.parse(r.out) };
+  };
+  const slot = ["eth_getStorageAt", [at.spec, "0x0", "latest"]];
   try {
-    const url = `http://127.0.0.1:${odd.address().port}`;
-    const r = await new Promise((done) => execFile(process.execPath, [CHECK, "--rpc", url, "--escrow", at.spec], { encoding: "utf8" }, (e, out, err) => done({ code: e?.code ?? 0, out, err })));
+    assert.equal((await asks(...slot)).code, 0, "with an answer, what forge says counts");
+    for (const [answer, why] of [
+      [() => [500, "limited"], /the RPC failed during the run.*eth_getStorageAt: HTTP 500 limited/],
+      [error(-32000, "missing trie node"), /eth_getStorageAt: missing trie node/],
+      [(id) => [200, JSON.stringify({ jsonrpc: "2.0", id, result: "zebra" })], /eth_getStorageAt: .*zebra/],
+      [(id) => [200, JSON.stringify({ jsonrpc: "2.0", id, result: null })], /eth_getStorageAt/],
+      [() => [200, "<html>a page</html>"], /eth_getStorageAt: .*a page/],
+      [() => null, /eth_getStorageAt/],
+    ]) {
+      const r = await asks(...slot, answer);
+      assert.deepEqual([r.code, r.measured], [2, false], String(why));
+      assert.match(r.why, why);
+    }
+    assert.match((await asks("eth_getBlockByNumber", ["0x1", false], () => [200, "{}"])).why, /eth_getBlockByNumber: \{\}/);
+    for (const [method, params] of [["eth_getBalance", [at.spec, "latest"]], ["eth_getTransactionCount", [at.spec, "latest"]], ["eth_getCode", [at.spec, "latest"]], ["eth_getBlockByNumber", ["latest", false]]]) {
+      assert.equal((await asks(method, params)).code, 0, method);
+      assert.equal((await asks(method, params, () => [500, ""])).measured, false, method);
+    }
+    assert.equal((await asks("anvil_nodeInfo", [], error(-32601, "method not found"))).code, 0, "forge asks other things too, and can do without them");
+  } finally {
+    rpc.close();
+  }
+});
+
+test("an RPC that is too busy for a moment is asked again", async () => {
+  let refused = 0;
+  const rpc = await between(({ id, method }) => {
+    if (method === "eth_getStorageAt" && refused < 2) return ++refused === 1 ? [429, "slow down"] : [200, JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32005, message: "rate limit" } })];
+  });
+  try {
+    const r = await run(["--rpc", rpc.url, "--escrow", at.spec, "--json"]);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(refused, 2);
+  } finally {
+    rpc.close();
+  }
+});
+
+test("a proxy for the internet does not get in the way of a chain on this computer", () => {
+  const nowhere = "http://127.0.0.1:9";
+  const r = check(["--rpc", RPC, "--escrow", at.spec], { HTTP_PROXY: nowhere, http_proxy: nowhere, ALL_PROXY: nowhere, NO_PROXY: "", no_proxy: "example.org" });
+  assert.equal(r.code, 0, r.err);
+});
+
+test("an RPC that answers nonsense: not measured, and not the exit code of a broken rule", async () => {
+  const rpc = await between(() => [200, '{"jsonrpc":"2.0","id":1,"result":"zebra"}']);
+  try {
+    const r = await run(["--rpc", rpc.url, "--escrow", at.spec]);
     assert.equal(r.code, 2, r.err);
     assert.match(r.err, /^Not measured: /);
   } finally {
-    odd.close();
+    rpc.close();
   }
 });
 

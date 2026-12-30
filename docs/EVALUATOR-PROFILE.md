@@ -82,7 +82,7 @@ ERC8183_CONFORMANCE=1 ARC_MAINNET_RPC=https://rpc.mainnet.arc.io BASE_SEPOLIA_RP
 ## In your own project
 
 ```bash
-forge install vijaygopalbalasa/judge-protocol@conformance-v1.2
+forge install vijaygopalbalasa/judge-protocol@conformance-v1.3
 ```
 
 Two lines in `foundry.toml` tell its files, and no others, where their OpenZeppelin is:
@@ -145,7 +145,7 @@ and `EvaluatorProfileProofEvaluator8183` in `EvaluatorProfile.t.sol` are example
 ### Check who receives each fee
 
 By default, a job can pass when the provider gets its share and a fee goes to the wrong address. If the agreement fixes
-the split, override `_expectedCredits(jobId)` in a revision that includes this hook (`conformance-v1.2` predates it).
+the split, override `_expectedCredits(jobId)` in `conformance-v1.3` or later.
 An empty array keeps the default checks.
 
 The profile reads the plan and balances once, just after funding and before delivery. Include the provider and all fees

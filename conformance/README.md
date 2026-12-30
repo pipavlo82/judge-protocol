@@ -8,7 +8,8 @@ Every test runs on a local fork of the chain. Nothing is sent to any chain, and 
 
 ## One command
 
-You need [Node](https://nodejs.org) 18 or later and [Foundry](https://getfoundry.sh) 1.5 or later.
+You need [Node](https://nodejs.org) 18 or later and [Foundry](https://getfoundry.sh) 1.5 or later. CI runs it with 1.5.1,
+1.7.1, 1.10.1 and the newest one.
 
 ```bash
 git clone --depth 1 https://github.com/vijaygopalbalasa/judge-protocol
@@ -59,7 +60,7 @@ jobs:
   conformance:
     runs-on: ubuntu-latest
     steps:
-      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1.2
+      - uses: vijaygopalbalasa/judge-protocol/conformance@conformance-v1.3
         with:
           escrow: "0x0747EEf0706327138c69792bF28Cd525089e4583" # in quotes, or YAML reads it as a number
           rpc-url: https://rpc.testnet.arc.io # if yours has a key in it: ${{ secrets.RPC_URL }}
@@ -88,7 +89,7 @@ Three files are enough. They need only forge-std.
 mkdir -p test/erc8183
 for f in ERC8183Conformance ERC8183Hooks AnyEscrow; do
   curl -fsSL -o test/erc8183/$f.sol \
-    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1.2/contracts/test/conformance/$f.sol
+    https://raw.githubusercontent.com/vijaygopalbalasa/judge-protocol/conformance-v1.3/contracts/test/conformance/$f.sol
 done
 ```
 
@@ -113,14 +114,15 @@ contract EscrowConformance is AnyEscrow {
 }
 ```
 
-`forge test` then runs one test for each rule. If your escrow has hooks, `ERC8183_HOOKS=1 forge test` checks them too. To
+`forge test` then runs one test for each rule. If your escrow has hooks, `ERC8183_HOOKS=1 forge test` checks them too. (Foundry
+1.7.0 and 1.7.1 show some tests that do not apply as failed, with `FOUNDRY::SKIP` in front of the reason. Later versions do not.) To
 leave rules out on purpose, name them in `foundry.toml`, where a reviewer sees them:
 
 ```toml
 no_match_test = "test_setBudget_theClientMaySetIt|test_fund_revertsWhenTheBudgetIsNotTheExpectedOne"
 ```
 
-With `forge install vijaygopalbalasa/judge-protocol@conformance-v1.2` the import is
+With `forge install vijaygopalbalasa/judge-protocol@conformance-v1.3` the import is
 `judge-protocol/test/conformance/AnyEscrow.sol`. That brings the whole repository and its submodules, about 50 MB. You need it
 for the [evaluator checks](../docs/EVALUATOR-PROFILE.md#in-your-own-project), which test the contract that a job names as its
 evaluator.
@@ -134,7 +136,7 @@ Before the first test this plays one ordinary job. It tries the known forms of e
 job is in the state the draft names, and finds the fields of `getJob` by their values. Then all of that is undone.
 
 **A wrong guess must never look like a broken rule.** If one step of that ordinary job has no form that works, the result is
-"not measured", with the step and what the escrow answered. The same goes for an RPC that fails halfway. Usual reasons:
+"not measured", with the step and what the escrow answered. Usual reasons:
 
 - the escrow is paused, or takes only evaluators, tokens or hooks it knows
 - it is paid in the chain's native coin
@@ -142,6 +144,10 @@ job is in the state the draft names, and finds the fields of `getJob` by their v
 
 Such an escrow can still run the same tests, with a target written for it:
 [Add an implementation](../docs/CONFORMANCE.md#add-an-implementation).
+
+**Nor may a failing RPC.** Foundry, most of all 1.8 to 1.10, can take a read of the chain that got no answer for a call that
+reverts. A test that expects a revert may then pass without having checked anything. So Foundry gets the chain through this command, which passes every request on
+and ends the run as "not measured" at the first read without an answer. Foundry never sees your RPC address, or a key in it.
 
 **And no contract can talk its way out of a rule.** A rule counts as "does not apply" only for one of the suite's own reasons. If
 the escrow or its token refuses an answer that a test needs, that rule is "not measured", and the run does not pass.
