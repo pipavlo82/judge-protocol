@@ -334,8 +334,8 @@ test("an RPC that gives out during the run, whenever that is: not measured, neve
   }
 });
 
-// Foundry 1.8 to 1.10 can take a read that failed for a call that reverts, and a rule like "a stranger cannot do this" then looks
-// followed. This stands in for one that says nothing at all: it asks one question and reports every rule as followed.
+// Foundry can take a read that failed for a call that reverts, and a test that expects a revert may then pass. This stands in for a
+// version that says nothing at all: it asks one question and reports every rule as followed.
 test("a forge that keeps quiet about a read without an answer: not measured all the same", async () => {
   const dir = mkdtempSync(join(tmp, "quiet-"));
   writeFileSync(join(dir, "forge"), `#!/usr/bin/env node

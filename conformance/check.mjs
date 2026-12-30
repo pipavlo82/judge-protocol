@@ -156,9 +156,10 @@ async function passOn(rpc, body) {
   }
 }
 
-/** Forge reads the chain through this, at an address of this computer. Its versions 1.8 to 1.10 can take a read without an answer
- *  for a call that reverts, and a rule like "a stranger cannot do this" would then look followed. So whatever forge makes of it,
- *  one such read ends the run. */
+/** Forge reads the chain through this, at an address of this computer. Most of all its versions 1.8 to 1.10 can take a read without
+ *  an answer for a call that reverts, and a test that expects a revert may then pass without having checked anything. With one
+ *  read refused at a time, each of nine versions from 1.5.1 to 1.11.0 finished some run as if nothing had happened. So whatever forge
+ *  makes of it, one such read ends the run. */
 async function relay(rpc, gaveOut) {
   const server = createServer((req, res) => {
     let body = "";

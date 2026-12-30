@@ -145,8 +145,8 @@ job is in the state the draft names, and finds the fields of `getJob` by their v
 Such an escrow can still run the same tests, with a target written for it:
 [Add an implementation](../docs/CONFORMANCE.md#add-an-implementation).
 
-**Nor may a failing RPC.** Foundry 1.8 to 1.10 can take a read of the chain that got no answer for a call that reverts, and then a
-rule like "a stranger cannot do this" looks followed. So Foundry gets the chain through this command, which passes every request on
+**Nor may a failing RPC.** Foundry, most of all 1.8 to 1.10, can take a read of the chain that got no answer for a call that
+reverts. A test that expects a revert may then pass without having checked anything. So Foundry gets the chain through this command, which passes every request on
 and ends the run as "not measured" at the first read without an answer. Foundry never sees your RPC address, or a key in it.
 
 **And no contract can talk its way out of a rule.** A rule counts as "does not apply" only for one of the suite's own reasons. If
