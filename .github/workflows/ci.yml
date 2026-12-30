@@ -25,9 +25,13 @@ jobs:
         run: forge test -vvv
 
   conformance:
-    name: Conformance of any escrow (node, forge)
+    name: Conformance of any escrow (node, forge ${{ matrix.foundry }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: # the oldest version conformance/README.md promises, two that report some things in another way, and the newest
+        foundry: [v1.5.1, v1.7.1, v1.10.1, stable]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +42,7 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: stable
+          version: ${{ matrix.foundry }}
       - name: test
         run: node --test conformance/test/check.test.mjs
       # What conformance/README.md says about an escrow that is not deployed yet.

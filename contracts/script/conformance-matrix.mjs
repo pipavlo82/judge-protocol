@@ -167,12 +167,20 @@ export const NOT_HERE = [
 // What forge says when the RPC fails it. The test it was in then ends as a failure, whatever the escrow does.
 export const RPC_FAILED = /database error|failed to get (account|storage|block|full block|transaction)|could not instantiate forked environment/i;
 
+/** Why a test skipped itself, or undefined if it did not. Foundry 1.7.0 and 1.7.1 call it failed if a call had reverted before the
+ *  skip, and leave their own word for a skip in front of the reason. */
+export function skipped(result) {
+  if (result?.status === "Skipped") return result.reason ?? "";
+  return result?.status === "Failure" ? String(result.reason).match(/^FOUNDRY::SKIP(.*)$/s)?.[1] : undefined;
+}
+
 /** What a test's result says: "pass", "n/a", "not run", or "FAIL: " and what happened. A test that was skipped for any other reason
  *  than the suite's own did not check its rule, so it does not count as one that does not apply. */
 export function verdict(result) {
   if (!result || RPC_FAILED.test(result.reason ?? "")) return "not run";
   if (result.status === "Success") return "pass";
-  if (result.status === "Skipped") return NOT_HERE.includes(result.reason) ? "n/a" : "not run";
+  const skip = skipped(result);
+  if (skip !== undefined) return NOT_HERE.includes(skip) ? "n/a" : "not run";
   const reason = String(result.reason ?? "failed");
   const must = reason.match(/^this call must succeed: (.*)$/);
   return must ? `FAIL: ${must[1]} reverts` : `FAIL: ${reason}`;

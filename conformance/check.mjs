@@ -2,12 +2,13 @@
 // Runs the ERC-8183 draft's rules as tests against a deployed escrow, on a local fork of its chain. Nothing is sent to any
 // chain and no key is needed. Node 18 or later and Foundry; no npm packages.
 //   node conformance/check.mjs --escrow 0x... --rpc https://...
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RULES, PROPOSED, HOOKS, NOT_HERE, RPC_FAILED, verdict } from "../contracts/script/conformance-matrix.mjs";
+import { RULES, PROPOSED, HOOKS, NOT_HERE, RPC_FAILED, skipped, verdict } from "../contracts/script/conformance-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOCS = "https://github.com/vijaygopalbalasa/judge-protocol/blob/master/docs/CONFORMANCE.md";
@@ -110,11 +111,16 @@ function settings(argv, env) {
   return s;
 }
 
+/** What the RPC says to one request, as it came. */
+async function post(rpc, body, ms) {
+  const res = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(ms) });
+  return { status: res.status, text: await res.text() };
+}
+
 async function ask(rpc, method) {
   let body;
   try {
-    const res = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }), signal: AbortSignal.timeout(20_000) });
-    body = await res.json();
+    body = JSON.parse((await post(rpc, JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }), 20_000)).text);
   } catch {
     throw new NotMeasured("the RPC does not answer");
   }
@@ -122,15 +128,74 @@ async function ask(rpc, method) {
   return Number(BigInt(body.result));
 }
 
-function runForge(s, chainId, block) {
-  const env = { ...process.env, ERC8183_ESCROW: s.escrow, ERC8183_RPC: s.rpc, ERC8183_BLOCK: String(block), ERC8183_TOKEN: s.token, ERC8183_PROPOSED: s.proposed ? "true" : "false", ERC8183_HOOKS: s.hooks ? "true" : "false" };
-  if (!s.token) delete env.ERC8183_TOKEN;
+// What the fork is made of. Forge asks other things too, such as what kind of node this is. It can do without those, or says so.
+const READ = /"(eth_get(?:Balance|TransactionCount|Code|StorageAt|BlockByNumber|BlockByHash))"/;
+
+/** Whether this answers a read. A node that does not have a block says null, and forge then says which one is missing. */
+const answers = (read, said) => (read.includes("Block") ? typeof said?.result === "object" : /^0x[0-9a-f]*$/i.test(said?.result));
+
+/** One request of forge, passed on. A read that the RPC is too busy for is asked again, for less than the 45 seconds that forge
+ *  waits for it. `gaveOut` says why there is no answer to a read. */
+async function passOn(rpc, body) {
+  const read = body.match(READ)?.[1];
+  const end = Date.now() + 40_000;
+  for (let wait = 500; ; wait *= 2) {
+    const answer = await post(rpc, body, Math.max(1, end - Date.now())).catch((e) => ({ status: 502, text: String(e.cause?.message ?? e.message) }));
+    if (!read) return answer;
+    let said = [];
+    try {
+      said = [].concat(JSON.parse(answer.text));
+    } catch {
+      // not JSON, so not an answer
+    }
+    if (answer.status === 200 && said.length && said.every((x) => answers(read, x))) return answer;
+    const error = said.find((x) => x?.error)?.error;
+    const busy = [429, 503].includes(answer.status) || [429, -32005].includes(error?.code) || /rate limit|too many requests|header not found/i.test(error?.message);
+    if (busy && wait <= 4_000 && Date.now() + wait < end) await new Promise((r) => setTimeout(r, wait));
+    else return { ...answer, gaveOut: `${read}: ${answer.status === 200 ? "" : `HTTP ${answer.status} `}${error?.message ?? answer.text}` };
+  }
+}
+
+/** Forge reads the chain through this, at an address of this computer. Its versions 1.8 to 1.10 can take a read without an answer
+ *  for a call that reverts, and a rule like "a stranger cannot do this" would then look followed. So whatever forge makes of it,
+ *  one such read ends the run. */
+async function relay(rpc, gaveOut) {
+  const server = createServer((req, res) => {
+    let body = "";
+    req.setEncoding("utf8").on("data", (part) => (body += part)).on("end", () => passOn(rpc, body).then((answer) => {
+      if (answer.gaveOut) gaveOut(answer.gaveOut);
+      res.writeHead(answer.status, { "content-type": "application/json" }).end(answer.text);
+    }).catch((e) => gaveOut(String(e)))); // a mistake in here, which must not end in the exit code of a broken rule
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  return server;
+}
+
+async function runForge(s, block) {
   // -vv: without it forge leaves the logs of test_forms out of the JSON.
   const args = ["test", "--root", here, "--match-contract", "^DeployedEscrow$", "--json", "-vv", "--remappings", `forge-std/=${join(forgeStd(), "src")}/`];
-  const r = spawnSync(foundry("forge"), args, { encoding: "utf8", env, maxBuffer: 1 << 28 });
-  const line = (r.stdout ?? "").split("\n").find((l) => l.startsWith("{"));
+  const path = foundry("forge");
+  let forge, why;
+  const server = await relay(s.rpc, (reason) => {
+    why ??= reason;
+    forge?.kill();
+  });
+  const env = {
+    ...process.env, ERC8183_ESCROW: s.escrow, ERC8183_RPC: `http://127.0.0.1:${server.address().port}`, ERC8183_BLOCK: String(block),
+    ERC8183_TOKEN: s.token, ERC8183_PROPOSED: s.proposed ? "true" : "false", ERC8183_HOOKS: s.hooks ? "true" : "false",
+    NO_PROXY: [process.env.NO_PROXY || process.env.no_proxy, "127.0.0.1"].filter(Boolean).join(","),
+  };
+  if (!s.token) delete env.ERC8183_TOKEN;
+  forge = spawn(path, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "", err = "";
+  forge.stdout.setEncoding("utf8").on("data", (part) => (out += part));
+  forge.stderr.setEncoding("utf8").on("data", (part) => (err += part));
+  await new Promise((done) => forge.on("error", (e) => done((err += e))).on("close", done));
+  server.close();
+  if (why !== undefined) throw new NotMeasured(`the RPC failed during the run, so try again or use another one: ${why}`);
+  const line = out.split("\n").find((l) => l.startsWith("{"));
   const suite = line && Object.entries(JSON.parse(line)).find(([name]) => name.endsWith(":DeployedEscrow"));
-  if (!suite) throw new NotMeasured(`forge did not run the tests: ${r.stderr || r.stdout || r.error}`);
+  if (!suite) throw new NotMeasured(`forge did not run the tests: ${err || out}`);
   return suite[1].test_results;
 }
 
@@ -173,8 +238,8 @@ function read(results, s) {
     return r;
   };
   // The first hook test applies to every escrow that has hooks. If it was skipped, all of them were, for the same reason.
-  const first = results["test_hooks_aJobWithoutAHookWorks()"];
-  const noHooks = s.hooks && first?.status === "Skipped" && [...NOT_HERE, ...NO_TELLING].includes(first.reason) ? first.reason : "";
+  const first = skipped(results["test_hooks_aJobWithoutAHookWorks()"]);
+  const noHooks = s.hooks && [...NOT_HERE, ...NO_TELLING].includes(first) ? first : "";
   const rules = [...RULES.map((r) => rule(r[2])(r)), ...(s.hooks && !noHooks ? HOOKS.map(rule("HOOKS")) : []), ...(s.proposed ? PROPOSED.map(rule("PROPOSED")) : [])];
   const count = (level) => {
     const of = rules.filter((r) => r.level === level && r.result !== "n/a" && r.result !== "not measured");
@@ -248,7 +313,7 @@ async function main() {
     s = settings(process.argv.slice(2), process.env);
     const chainId = await ask(s.rpc, "eth_chainId");
     const block = s.block ? Number(s.block) : await ask(s.rpc, "eth_blockNumber");
-    const r = { measured: true, escrow: s.escrow, chainId, block, ...read(runForge(s, chainId, block), s) };
+    const r = { measured: true, escrow: s.escrow, chainId, block, ...read(await runForge(s, block), s) };
     process.stdout.write(s.json ? JSON.stringify(r, null, 2) + "\n" : text(r, s));
     toGitHub(process.env, markdown(r, s), { measured: true, passed: r.shall.passed, of: r.shall.of, failed: failed(r).map((x) => x.test).join(","), unmeasured: unmeasured(r).map((x) => x.test).join(",") });
     const open = r.rules.filter((x) => x.why && !x.accepted);

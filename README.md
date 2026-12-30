@@ -295,7 +295,7 @@ contracts/        Foundry project (Solidity 0.8.28, cancun)
   src/JudgeAttestor.sol         ERC-8412 verifier: records attestations a trusted judge key signed
   src/interfaces/               IACP, IACPHook, IERC8004, IBountyAdapter
   src/mocks/                    MockACP (faithful to Circle's reference), MockUSDC
-  test/                         825 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
+  test/                         844 Foundry tests (evaluator, hook, attestor, arbitrator, BNB policy, attack paths, conformance)
   test/conformance/             ERC-8183 conformance suite: the draft's SHALL rules and its optional hooks as tests (docs/CONFORMANCE.md)
   test/evaluator/               ten checks for any evaluator contract, and the planted bugs they catch (docs/EVALUATOR-PROFILE.md)
   vendor/erc8183-escrow/        ArcBounty's ERC-8183 escrow (MIT), for chains that have none
@@ -330,7 +330,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ## Status
 
-- ✅ **825/825 contract tests** (`cd contracts && forge test`): 122 for the two evaluators (Arc's, and
+- ✅ **844/844 contract tests** (`cd contracts && forge test`): 122 for the two evaluators (Arc's, and
   `JudgeEvaluatorBaseLayout` for the ERC-8183 authors' own implementation) and the attestor, 62 for the arbitrator,
   64 for the ERC-8004 hook, 70 for the BNB Chain policy and router, and 452 for the ERC-8183 conformance
   suite: it is held to an escrow written from the spec (with and without a fee, and with the proposed
@@ -338,18 +338,19 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   implementation pays the evaluator fee only on completion. 242 of the 452 are the same rules run on seven escrows of which
   the suite is told only the address, 70 check the hook tests and show what the two ways of calling a hook do to a job, and 6
   check the test of the view that names a later deadline. 17 tests hold the evaluators to the settlement deadline:
-  from the moment a refund opens, no verdict settles, also where the escrow names a later time than `expiredAt`. 44 are the evaluator profile: ten checks on JudgeEvaluator, the
+  from the moment a refund opens, no verdict settles, also where the escrow names a later time than `expiredAt`. 63 are the evaluator profile: ten checks on JudgeEvaluator, the
   same ten where the platform takes a fee as well, the same ten on a small correct evaluator, 13 that plant a mistake in it, or
-  none, and name the checks that must fail, and one that a payment one unit short is noticed.
+  none, and name the checks that must fail, one that a payment one unit short is noticed, and 19 on the optional list of who
+  is paid exactly what on completion, which [Pavlo Tvardovskyi](https://github.com/vijaygopalbalasa/judge-protocol/pull/53) contributed.
   The last 11 are [Predge's checks](docs/EVALUATOR-PROFILE.md#predges-checks-on-the-same-evaluator) of what a verdict is
   bound to, run unchanged on JudgeEvaluator.
   Evaluator: full lifecycle, both settlement paths, and attack paths: bad signer, double-resolution, pause, criteria mismatch, stale verdict, threshold enforcement,
   criteria-registration gating and withdraw auth. Five came from the pre-deployment review (see ARCHITECTURE.md): renouncing ownership
   is disabled, ownership needs acceptance, and criteria can be bound only for this judge's jobs,
   never while paused, and cleared only by the owner.
-- ✅ **38/38 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
+- ✅ **42/42 tests of the conformance command** (`node --test conformance/test/check.test.mjs`): on a local chain, five
   vendored implementations give the published results from their address alone, and an escrow it cannot call, or an RPC that
-  fails halfway, is reported as not measured and never as a broken rule.
+  fails halfway, is reported as not measured and never as a broken rule. CI runs them with four versions of Foundry.
 - ✅ **Live on Arc mainnet** (see above). Ten fork tests run JudgeEvaluator against the live escrow
   on a fork of Arc mainnet (`ARC_MAINNET_RPC=https://rpc.mainnet.arc.io forge test --match-contract
   ArcMainnetFork`; skipped without it): both rulings settle, a job naming another evaluator is never
@@ -410,7 +411,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 
 ```bash
 # contracts
-cd contracts && git submodule update --init --recursive && forge test   # 825/825, plus 43 fork tests and the conformance runs (skipped without their variables)
+cd contracts && git submodule update --init --recursive && forge test   # 844/844, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
 cd ../judge-service && npm install && npm test                          # 381/381
