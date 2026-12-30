@@ -49,6 +49,16 @@ abstract contract ERC8183EvaluatorProfile is Test {
         return BUDGET - BUDGET * escrow.platformFeeBP() / 10_000 - BUDGET * escrow.evaluatorFeeBP() / 10_000;
     }
 
+    struct Credit {
+        address recipient;
+        uint256 amount;
+    }
+
+    /// Optional net increases on completion, including the provider and all fees. Combine credits to one address.
+    function _expectedCredits(uint256) internal view virtual returns (Credit[] memory) {
+        return new Credit[](0);
+    }
+
     function _hasNo() internal pure virtual returns (bool) {
         return true;
     }
@@ -86,6 +96,34 @@ abstract contract ERC8183EvaluatorProfile is Test {
         escrow.setEvaluatorFee(100);
     }
 
+    struct ExpectedBalance {
+        address recipient;
+        uint256 balance;
+    }
+
+    mapping(uint256 => ExpectedBalance[]) private expectedBalances;
+    error WrongRecipientBalance(address recipient, uint256 expected, uint256 actual);
+
+    /// Take the plan and the starting balances together, before the first attempt to settle the job.
+    function _captureCredits(uint256 jobId) private {
+        Credit[] memory plan = _expectedCredits(jobId);
+        if (plan.length == 0) return;
+
+        bool hasProvider;
+        uint256 total;
+        for (uint256 i; i < plan.length; ++i) {
+            address recipient = plan[i].recipient;
+            require(recipient != address(0) && recipient != client && recipient != address(escrow), "invalid recipient");
+            for (uint256 j; j < i; ++j) {
+                require(plan[j].recipient != recipient, "combine credits to the same recipient");
+            }
+            if (recipient == provider) hasProvider = true;
+            total += plan[i].amount;
+            expectedBalances[jobId].push(ExpectedBalance(recipient, usdc.balanceOf(recipient) + plan[i].amount));
+        }
+        require(hasProvider && total == BUDGET, "incomplete credit plan");
+    }
+
     function _funded() internal returns (uint256 jobId) {
         vm.prank(client);
         jobId = escrow.createJob(provider, _evaluator(), block.timestamp + LIFETIME, "evaluator profile", address(0));
@@ -97,6 +135,7 @@ abstract contract ERC8183EvaluatorProfile is Test {
         usdc.approve(address(escrow), BUDGET);
         escrow.fund(jobId, "");
         vm.stopPrank();
+        _captureCredits(jobId);
     }
 
     function _deliver(uint256 jobId) internal {
@@ -122,13 +161,20 @@ abstract contract ERC8183EvaluatorProfile is Test {
         assertEq(_status(jobId), uint8(expected), why);
     }
 
-    /// Completed, with at least the provider's share at the provider and nothing of the budget left in the escrow. Where the
-    /// fees go is open: a platform may take one, and an evaluator may pass its own on in the same call, even to the provider.
+    /// A completed job pays at least the provider's share and leaves none of the budget in the escrow.
+    /// Fee destinations are open by default. A declared plan also checks each recipient's exact increase.
     function _assertPaid(uint256 jobId, string memory why) internal view {
         _assertStatus(jobId, AgenticCommerce.JobStatus.Completed, why);
         assertEq(usdc.balanceOf(client), 0, "the client got money back on a paid job");
         assertGe(usdc.balanceOf(provider), _providerShare(jobId), "the provider did not get its share of the budget");
         assertEq(usdc.balanceOf(address(escrow)), escrowHeldBefore, "part of the budget is still in the escrow");
+
+        ExpectedBalance[] storage targets = expectedBalances[jobId];
+        for (uint256 i; i < targets.length; ++i) {
+            ExpectedBalance storage target = targets[i];
+            uint256 actual = usdc.balanceOf(target.recipient);
+            if (actual != target.balance) revert WrongRecipientBalance(target.recipient, target.balance, actual);
+        }
     }
 
     function _assertRefunded(uint256 jobId, AgenticCommerce.JobStatus expected, string memory why) internal view {
