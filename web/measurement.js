@@ -12,3 +12,13 @@ export const MEASURED = [
   ['Jobs using any hook', '0 of 2,524', 'no sampled job used a hook; of the hook addresses we checked, address(0) is the only one whitelisted'],
   ['Median funded budget', '1.00 USDC', 'why percentage fees cannot work at this job size'],
 ];
+
+// Shown on the Avalanche view. Source of truth: docs/REPUTATION-CENSUS.md, which has the commands (same test keeps these in sync).
+export const MEASURED_AVALANCHE = [
+  ['Reputation entries on the C-Chain', '14,639', 'every entry about the 1,866 agents registered there'],
+  ['Who wrote them', '12 addresses', 'the three largest wrote 95.0%'],
+  ['Automatic checks', '97.0%', 'is the agent online, is it on a screening list; nothing about its work'],
+  ['Ratings of a task', '262 (1.8%)', 'all by one address, the last one on Nov 6, 2026'],
+  ['Projects on Fuji with a refund rule of their own', '6', 'since Sep 1; each wrote its own way to check the work and return the money'],
+  ['Refunds and rejections they wrote', '79', 'test money, so this shows what builders need, not volume'],
+];

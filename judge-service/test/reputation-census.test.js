@@ -2,9 +2,9 @@
 // chain data gets the same numbers; these tests pin what is counted and what makes the census refuse to answer.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RpcRequestError, createPublicClient, custom, encodeErrorResult, pad, parseAbi } from "viem";
+import { RpcRequestError, createPublicClient, custom, encodeErrorResult, pad, parseAbi, toEventSelector } from "viem";
 
-const { agentExists, countAgents, printable, summarizeFeedback } = await import("../src/reputation-census-lib.js");
+const { FEEDBACK_EVENT, agentExists, countAgents, entriesBetween, printable, summarizeFeedback } = await import("../src/reputation-census-lib.js");
 
 const a = (n) => "0x" + n.toString(16).padStart(40, "0");
 /** `n` entries from one giver on one agent, indexed from 1 as the registry does. */
@@ -111,4 +111,33 @@ test("a tag is printed without control or direction characters, and not at any l
   assert.equal(printable("a\u001b[2Jb\nc"), "a\\u001b[2Jb\\u000ac");
   assert.equal(printable("x\u009b31m\u202ey"), "x\\u009b31m\\u202ey");
   assert.equal(printable("z".repeat(500)), "z".repeat(60) + "...");
+});
+
+// What is new since a block comes from the registry's events. A wrong event id or an unread range would look exactly like a
+// quiet chain, so both are pinned.
+test("the event read is the one the deployed registry emits", () => {
+  // topic 0 of the registry's log in our first verdict on Avalanche Fuji, transaction 0x80cbb732...4d879
+  assert.equal(toEventSelector(FEEDBACK_EVENT), "0x6a4a61743519c9d648a14e6493f47dbe3ff1aa29e7785c96c8326a205e58febc");
+});
+
+test("the entries between two blocks: every block read once, oldest first", async () => {
+  const log = (block, agent, client, tag1) => ({ blockNumber: BigInt(block), args: { agentId: BigInt(agent), clientAddress: client, tag1, tag2: "x" } });
+  const chain = [log(100, 1, a(1), "first"), log(149, 2, a(2), "liveness"), log(150, 3, a(2), "trust"), log(230, 4, a(3), "last")];
+  const blocks = [];
+  const client = { getLogs: async ({ address, event, fromBlock, toBlock }) => {
+    assert.equal(address, REGISTRY);
+    assert.equal(event, FEEDBACK_EVENT);
+    for (let b = fromBlock; b <= toBlock; b++) blocks.push(Number(b));
+    return chain.filter((l) => l.blockNumber >= fromBlock && l.blockNumber <= toBlock).reverse();
+  } };
+  const found = await entriesBetween(client, REGISTRY, 100, 230, { span: 50 });
+  assert.deepEqual(found.map((e) => [e.block, e.agent, e.client, e.tag1, e.tag2]),
+    [[100, 1, a(1), "first", "x"], [149, 2, a(2), "liveness", "x"], [150, 3, a(2), "trust", "x"], [230, 4, a(3), "last", "x"]]);
+  assert.deepEqual(blocks.sort((x, y) => x - y), Array.from({ length: 131 }, (_, i) => 100 + i));
+});
+
+test("blocks that cannot be read are an error, never an empty answer", async () => {
+  const client = { getLogs: async ({ fromBlock, toBlock }) => { if (fromBlock <= 107n && toBlock >= 107n) throw new Error("no"); return []; } };
+  await assert.rejects(entriesBetween(client, REGISTRY, 100, 119, { span: 10, retries: 0 }), /block 107 could not be read/);
+  assert.deepEqual(await entriesBetween(client, REGISTRY, 110, 119, { span: 10, retries: 0 }), []);
 });

@@ -39,6 +39,26 @@ test('every row that shows a sample count says it is a sample count', async () =
   assert.match(sampleRow[0] + sampleRow[2], /2026/, 'the sample row must carry its date');
 });
 
+test('the Avalanche table shows the numbers of docs/REPUTATION-CENSUS.md', async () => {
+  const { MEASURED_AVALANCHE } = await import('../measurement.js');
+  const doc = read('docs/REPUTATION-CENSUS.md');
+  const row = (label) => doc.split('\n').find((l) => l.startsWith(`| ${label}`)).split('|').map((c) => c.trim());
+  const cChain = (label) => row(label)[2];
+  const page = Object.fromEntries(MEASURED_AVALANCHE.map(([label, value, note]) => [label, { value, note }]));
+  assert.equal(page['Reputation entries on the C-Chain'].value, cChain('Entries'));
+  assert.match(page['Reputation entries on the C-Chain'].note, new RegExp(`\\b${cChain('Registered agents')} agents`));
+  assert.equal(page['Who wrote them'].value, `${cChain('Addresses that wrote them')} addresses`);
+  assert.equal(page['Automatic checks'].value, cChain('Tagged `trust` or `liveness`'));
+  assert.equal(page['Ratings of a task'].value, `262 (${cChain('Ratings of a task')})`);
+  assert.match(doc, /262 entries on 17 agents, all written by one address/);
+  // the projects on Fuji: one table row each, and the refunds and rejections they wrote
+  const section = doc.slice(doc.indexOf('## Fuji'));
+  const projects = section.split('\n').filter((l) => /^\| .*(refunded|rejected|fail|sessions?)\b.*\|$/.test(l));
+  const undone = projects.join(' ').match(/\d+ (refunded|rejected|fail)\b/g).reduce((n, m) => n + parseInt(m, 10), 0);
+  assert.equal(page['Projects on Fuji with a refund rule of their own'].value, String(projects.length));
+  assert.equal(page['Refunds and rejections they wrote'].value, String(undone));
+});
+
 test('ERC-8004 agent profile is well-formed and does not claim mainnet readiness', () => {
   const reg = JSON.parse(read('docs/agent-registration.json'));
   assert.equal(reg.type, 'https://eips.ethereum.org/EIPS/eip-8004#registration-v1');
