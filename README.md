@@ -212,8 +212,9 @@ key, so on mainnet the paid route answers 503 (and charges nobody) rather than u
   over x402, and every decision goes into a hash-chained log anchored on chain. A recorded run on
   Arc testnet (jobs 186764 to 186767) is in `agent/runs/`.
 - **Reputation census:** [`docs/REPUTATION-CENSUS.md`](docs/REPUTATION-CENSUS.md), every ERC-8004 feedback entry on four
-  chains and who wrote it. On Avalanche 12 addresses wrote all 14,639, 97% of them bulk screening; on Gnosis one address
-  wrote all 4,341. One command repeats it on any chain.
+  chains and who wrote it. On Avalanche 12 addresses wrote all 14,639, 97% of them bulk screening, and nothing has rated a task
+  there since November 6; on its testnet at least six projects each wrote their own refund rule. On Gnosis one address wrote all
+  4,341. One command repeats it on any chain.
 - **Census:** [`docs/CENSUS.md`](docs/CENSUS.md), every job on Circle's testnet ERC-8183 contract
   read from chain: 71.79% are graded by their own client or provider, no hook has ever been used,
   and five single-client evaluators carry half the third-party volume. The same count on Virtuals'
@@ -318,7 +319,7 @@ judge-service/    Node/viem off-chain engine
   src/rvr-snapshot.mjs          freezes one ruling's chain evidence for the ERC-8404 profile
   api/                          hosted judge (Vercel): /api/judge, /api/x402/judge, /api/evaluate,
                                 /api/x402/evaluate, /api/openapi, /api/arcbounty, /api/health, /api/cron/sweep
-  test/                         378 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
+  test/                         381 unit tests (checker gate, json shapes, SSRF, evidence determinism, pinned base64, hosted judge, x402, ERC-8412, ERC-8404, ArcBounty)
   evidence/                     recomputable verdict evidence (public audit trail)
 mcp/              MCP server: the checklist builder, a dry run, job reads, verification and ruling requests as tools
 rvr/              ERC-8404 profile, in the layout of the RVR reference repository
@@ -362,14 +363,14 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
   the C-Chain and Fuji with the chain's own USDC and ERC-8004 registries. It is not on the C-Chain yet. BNB Chain has an
   escrow of its own, and the same evaluator and hook work with it: three fork tests on BSC mainnet settle a pass and a
   reject there and write both to the chain's ERC-8004 registry ([docs/BNB.md](docs/BNB.md)). Not deployed there.
-- ✅ **378/378 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
+- ✅ **381/381 service unit tests** (`cd judge-service && npm test`): the four escrow-steering
   criteria defects, SSRF denylist with DNS pinning, evidence-hash determinism, and the hosted judge
   (on-demand rulings, races, reverted transactions, the daily sweep, no verdict signed or sent in the last
   30 seconds before a job's deadline or after it, deliverables that can never load abstaining instead of
   retrying forever), and paid rulings over x402 (payments signed by
   Circle's own client; a payment settles only once a verdict is ready and the contract would
   accept it).
-- ✅ **168/168 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
+- ✅ **170/170 web verifier tests** (`node --test 'web/test/*.test.mjs'`, needs `npm ci` in
   `judge-service` first): the page's CSP, the read-only relay, the public numbers, parity with the
   service's own checkers, the CLI, and the in-browser verifier run against a fake chain built from
   recorded Arc testnet data, including tampered inputs that must never verify. The checklist builder:
@@ -412,7 +413,7 @@ rvr/              ERC-8404 profile, in the layout of the RVR reference repositor
 cd contracts && git submodule update --init --recursive && forge test   # 825/825, plus 43 fork tests and the conformance runs (skipped without their variables)
 
 # service
-cd ../judge-service && npm install && npm test                          # 378/378
+cd ../judge-service && npm install && npm test                          # 381/381
 
 # run the judge against Arc testnet (needs a funded .env, see .env.example)
 node --env-file=.env src/index.js

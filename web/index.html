@@ -66,8 +66,8 @@
     <p class="lede">
       A neutral, deterministic evaluator for <strong>ERC-8183</strong> agent job escrow. When one AI agent
       hires another and funds escrow, someone must decide whether the delivered work met the agreed
-      criteria. The standard defines that evaluator role but ships no evaluator, so most jobs on Arc testnet
-      let the paying client judge its own job. Judge Protocol fills that seat, and
+      criteria. The standard defines that evaluator role but ships no evaluator, so
+      <span id="lede-gap">most jobs on Arc testnet let the paying client judge its own job</span>. Judge Protocol fills that seat, and
       <strong>every verdict it has issued so far can be recomputed from public chain data</strong> right here in your browser.
     </p>
     <p class="note" style="margin:12px 0 0">Posting a job or a bounty? <a href="build.html">Write a checklist the judge can check</a>
@@ -96,8 +96,8 @@
   <div class="note" id="rpcmode"></div>
   <div id="result"></div>
 
-  <h2>What we measured on Arc testnet (Aug 7, 2026)</h2>
-  <p class="note">
+  <h2 id="measure-title">What we measured on Arc testnet (Aug 7, 2026)</h2>
+  <p class="note" id="measure-note">
     A sample of Circle's canonical ERC-8183 contract on Arc testnet. The snapshot shown here is
     <code>judge-service/acp-measurement.json</code>; <code>node judge-service/src/measure-acp.js 2500</code>
     reruns the same method against today's contract. Rates marked ± carry 95% confidence intervals with a

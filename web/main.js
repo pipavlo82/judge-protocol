@@ -2,7 +2,7 @@
 // descriptions and RPC errors are attacker-controlled strings.
 import { CFG, NETWORKS, judgeStats, verifyJob, acpJobCounter, parseJobId, tooLateToAsk } from './app.js';
 import { present, pasteHeadline } from './present.js';
-import { MEASURED } from './measurement.js';
+import { MEASURED, MEASURED_AVALANCHE } from './measurement.js';
 import { el, set, safeLink } from './ui.js';
 
 const $ = (s) => document.querySelector(s);
@@ -16,14 +16,6 @@ set($('#addrs'), [
   ...(CFG.hook ? [el('span', { text: ' · Hook ' }), safeLink(short(CFG.hook), ex('/address/' + CFG.hook), CFG.explorer)] : []),
   el('span', { text: ` · ${CFG.acpLabel} ` }), safeLink(short(CFG.acp), ex('/address/' + CFG.acp), CFG.explorer),
 ]);
-
-/* ------------------------------- measurement ------------------------------ */
-
-set($('#measure'), MEASURED.map(([a, b, c]) => el('tr', {}, [
-  el('td', { text: a }),
-  el('td', { class: 'mono' }, [el('strong', { text: b })]),
-  el('td', { class: 'note', text: c }),
-])));
 
 // What a view says about its own network. On another network than Arc testnet, `escrow` replaces the static HTML's line
 // about Circle's contract.
@@ -58,6 +50,15 @@ const ABOUT = {
     jobs: 'Jobs on the escrow',
     funds: 'Avalanche\'s Fuji testnet, read straight from a public RPC. No real funds.',
     escrow: 'the ERC-8183 escrow we deployed on Avalanche Fuji',
+    gap: 'on Avalanche\'s Fuji testnet at least six projects each wrote their own',
+    measured: {
+      title: 'What we measured on Avalanche (Dec 29, 2026)',
+      note: [el('span', { text: 'Every ERC-8004 reputation entry on the C-Chain, and every one on Fuji since September 1: a full count, not a sample. '
+        + 'The projects, the method and the commands that repeat it are in ' }),
+      el('a', { text: 'docs/REPUTATION-CENSUS.md', href: 'https://github.com/vijaygopalbalasa/judge-protocol/blob/master/docs/REPUTATION-CENSUS.md' }),
+      el('span', { text: '.' })],
+      rows: MEASURED_AVALANCHE,
+    },
     limits: 'On Avalanche\'s Fuji testnet since 2026-12-29. We deployed the escrow there ourselves: the same code Circle runs '
       + 'on Arc testnet, paying in Circle\'s test USDC. Jobs 1 and 2 are our own test jobs, one paid and one refunded. No '
       + 'Avalanche project uses the judge yet. No hosted judge watches this network, so nobody can ask for a ruling here '
@@ -67,6 +68,19 @@ const ABOUT = {
   },
 }[CFG.network];
 set($('#limits'), [el('strong', { text: 'Honest limits. ' }), el('span', { text: ABOUT.limits })]);
+
+/* ------------------------------- measurement ------------------------------ */
+// A view without a measurement of its own keeps the static HTML's, which is about Arc testnet and says so.
+if (ABOUT.measured) {
+  set($('#lede-gap'), [el('span', { text: ABOUT.gap })]);
+  set($('#measure-title'), [el('span', { text: ABOUT.measured.title })]);
+  set($('#measure-note'), ABOUT.measured.note);
+}
+set($('#measure'), (ABOUT.measured?.rows ?? MEASURED).map(([a, b, c]) => el('tr', {}, [
+  el('td', { text: a }),
+  el('td', { class: 'mono' }, [el('strong', { text: b })]),
+  el('td', { class: 'note', text: c }),
+])));
 
 /* -------------------------------- rpc mode ------------------------------- */
 // Say which path the chain data takes, so a visitor who chose direct mode can

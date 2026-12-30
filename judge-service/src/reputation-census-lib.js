@@ -2,7 +2,8 @@
 //
 // An entry is { agent, client, index, tag1, tag2, revoked }, where client is the address that gave the feedback and
 // index is the registry's own number for it (each client's entries on an agent run 1, 2, 3 ...).
-import { BaseError, ContractFunctionRevertedError, parseAbi } from "viem";
+import { BaseError, ContractFunctionRevertedError, parseAbi, parseAbiItem } from "viem";
+import { scanRanges } from "./census-lib.js";
 
 const IDENTITY_ABI = parseAbi([
   "function ownerOf(uint256 agentId) view returns (address)",
@@ -64,6 +65,19 @@ function checkComplete(rows) {
       if (index !== i + 1) throw new Error(`${key}: entry ${Math.min(index, i + 1)} is missing or repeated`);
     });
   }
+}
+
+/** What the ReputationRegistry emits for every new entry. */
+export const FEEDBACK_EVENT = parseAbiItem("event NewFeedback(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex, int128 value, uint8 valueDecimals, string indexed indexedTag1, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)");
+
+/** The entries written in blocks `from` to `to`, both included, oldest first. Throws if one of those blocks cannot be read. */
+export async function entriesBetween(client, reputation, from, to, { span = 5_000, ...scan } = {}) {
+  const { totals, failed } = await scanRanges(from, to, async (a, b) => ({ logs: await client.getLogs({
+    address: reputation, event: FEEDBACK_EVENT, fromBlock: BigInt(a), toBlock: BigInt(b) }) }), { span, ...scan });
+  if (failed.length) throw new Error(`block ${failed[0][0]} could not be read`);
+  return (totals.logs ?? []).map((l) => ({ block: Number(l.blockNumber), logIndex: l.logIndex, tx: l.transactionHash, agent: Number(l.args.agentId),
+    client: l.args.clientAddress, tag1: l.args.tag1, tag2: l.args.tag2 }))
+    .sort((x, y) => x.block - y.block || x.logIndex - y.logIndex);
 }
 
 export function summarizeFeedback(rows, agents) {

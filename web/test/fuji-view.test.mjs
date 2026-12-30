@@ -54,6 +54,18 @@ test('the Fuji view names the chain, the escrow and the RPC it really reads', ()
   assert.equal($('#jobInput').placeholder, 'job id, e.g. 1', 'a job that exists there');
 });
 
+test('the Fuji view shows what we measured on Avalanche, not on Arc', () => {
+  for (const id of ['lede-gap', 'measure-title', 'measure-note', 'measure']) {
+    const text = $(`#${id}`).textContent;
+    assert.ok(text.trim(), `${id} says something`);
+    assert.doesNotMatch(text, /\bArc\b|Circle|acp-measurement/, id);
+  }
+  assert.match($('#measure-title').textContent, /Avalanche/);
+  assert.match($('#lede-gap').textContent, /Fuji/);
+  assert.match($('#measure').textContent, /14,639/);
+  assert.match($('#measure-note').textContent, /REPUTATION-CENSUS/);
+});
+
 test('its limits say whose jobs these are and that nobody can ask for a ruling there yet', () => {
   const limits = $('#limits').textContent;
   assert.match(limits, /our own test jobs/);
